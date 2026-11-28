@@ -1,0 +1,1020 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><meta name="theme-color" content="#dbe6f0"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="おうちプリント"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest"><style>
+html { box-sizing: border-box; color-scheme: light; }
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; font: 14px system-ui, sans-serif; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style><script>window.KP_APP = "ipad";</script></head><body>
+<title>おうちプリント</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+@font-face { font-family: "Klee One"; font-weight: 600; font-display: block; src: url("fonts/KleeOne-SemiBold.ttf") format("truetype"); }
+@font-face { font-family: "Zen Maru Gothic"; font-weight: 500; font-display: block; src: url("fonts/ZenMaruGothic-Medium.ttf") format("truetype"); }
+@font-face { font-family: "Zen Maru Gothic"; font-weight: 700; font-display: block; src: url("fonts/ZenMaruGothic-Bold.ttf") format("truetype"); }
+@font-face { font-family: "Zen Maru Gothic"; font-weight: 900; font-display: block; src: url("fonts/ZenMaruGothic-Black.ttf") format("truetype"); }
+</style>
+<style>
+/* Layout: one-screen app — top bar (who + which sheet), paper sheet fitted to 10:7, crayon tray at the side (landscape) or bottom (portrait). Single light "paper on a desk" look by choice. */
+:root {
+  --desk: #dbe6f0;
+  --desk-deep: #c5d4e3;
+  --paper: #ffffff;
+  --ink: #24324a;
+  --ink-soft: #5d6b82;
+  --line: #9fb4d6;
+  --sun: #f6c343;
+  --red: #e5484d;
+  --kid6: #2f6fd6;
+  --kid3: #ef7d22;
+  --kid: var(--kid6);
+  --font-ui: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Yu Gothic", sans-serif;
+  color-scheme: light;
+}
+html, body { height: 100%; overscroll-behavior: none; }
+.app { touch-action: manipulation; }
+.rec { touch-action: pan-y; overscroll-behavior: contain; }
+[hidden] { display: none !important; }
+body {
+  background: var(--desk);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.app {
+  height: 100%;
+  display: flex; flex-direction: column;
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+  padding-block: 8px;
+  gap: 8px;
+  box-sizing: border-box;
+}
+body[data-kid="3"] { --kid: var(--kid3); }
+
+/* top bar */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.brand { font-weight: 900; font-size: 1.15rem; letter-spacing: .04em; margin: 0; white-space: nowrap; }
+.brand span { color: var(--kid); }
+.kids { display: flex; background: var(--desk-deep); border-radius: 999px; padding: 4px; gap: 4px; }
+.kids button {
+  font: 700 1.05rem var(--font-ui); color: var(--ink-soft);
+  border: 0; background: transparent; border-radius: 999px;
+  padding: 8px 18px; min-height: 44px; cursor: pointer;
+}
+.kids button[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 2px 0 rgba(36,50,74,.18); }
+.kids button[data-kid="6"][aria-pressed="true"] { color: var(--kid6); }
+.kids button[data-kid="3"][aria-pressed="true"] { color: var(--kid3); }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.tabs button {
+  font: 700 1rem var(--font-ui); color: var(--ink);
+  background: rgba(255,255,255,.55); border: 2px solid transparent;
+  border-radius: 12px; padding: 8px 14px; min-height: 44px; cursor: pointer;
+}
+.tabs button[aria-selected="true"] { background: var(--paper); border-color: var(--kid); color: var(--kid); }
+
+/* work area */
+.work { flex: 1 1 auto; min-height: 0; display: flex; gap: 12px; }
+.stage { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.sheet {
+  position: relative; background: var(--paper);
+  border-radius: 6px;
+  box-shadow: 0 1px 0 var(--desk-deep), 0 10px 24px -12px rgba(36,50,74,.35);
+  touch-action: none;
+}
+.sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.stamp {
+  position: absolute; right: 3%; bottom: 4%; width: 24%;
+  pointer-events: none; transform-origin: 50% 40%;
+}
+.stamp.pop { animation: pop .55s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes pop { from { transform: scale(2.2) rotate(-40deg); opacity: 0; } to { transform: scale(1) rotate(-10deg); opacity: 1; } }
+.stamp:not(.pop) { transform: rotate(-10deg); }
+
+/* crayon tray */
+.tools {
+  flex: 0 0 auto; width: 148px;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  align-content: start; overflow-y: auto;
+  background: var(--desk-deep); border-radius: 14px; padding: 8px;
+}
+.tools .full { grid-column: 1 / -1; }
+.swatch {
+  height: 42px; border-radius: 10px; border: 3px solid var(--paper);
+  cursor: pointer; box-shadow: 0 2px 0 rgba(36,50,74,.2);
+}
+.swatch[aria-pressed="true"] { outline: 4px solid var(--ink); outline-offset: -1px; }
+.sizes { display: flex; gap: 6px; }
+.sizes button { flex: 1; height: 42px; display: grid; place-items: center; }
+.sizes i { display: block; border-radius: 50%; background: var(--ink); }
+.tool {
+  font: 700 .82rem var(--font-ui); color: var(--ink);
+  background: var(--paper); border: 0; border-radius: 10px;
+  min-height: 52px; padding: 4px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  box-shadow: 0 3px 0 rgba(36,50,74,.22);
+}
+.tool:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(36,50,74,.22); }
+.tool svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tool[aria-pressed="true"] { background: var(--sun); }
+.tool.warn { background: #ffe1e1; color: var(--red); }
+.tool.next { background: var(--kid); color: #fff; font-size: .95rem; }
+.tool.maru { color: var(--red); }
+button:focus-visible { outline: 3px solid var(--kid); outline-offset: 2px; }
+
+/* bar right buttons */
+.bar-right { display: flex; gap: 6px; margin-left: auto; }
+.pill {
+  font: 700 .95rem var(--font-ui); color: var(--ink);
+  background: var(--paper); border: 0; border-radius: 12px;
+  min-height: 44px; padding: 6px 12px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  box-shadow: 0 3px 0 rgba(36,50,74,.18);
+}
+.pill svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.pill .badge { background: var(--sun); border-radius: 999px; padding: 1px 8px; font-size: .85rem; font-variant-numeric: tabular-nums; }
+
+/* record book */
+.rec {
+  position: fixed; inset: 0; z-index: 50; overflow-y: auto; background: var(--desk);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: calc(env(safe-area-inset-top, 0px) + 12px) calc(env(safe-area-inset-bottom, 0px) + 24px);
+}
+.rec-in { max-width: 880px; margin: 0 auto; display: grid; gap: 14px; }
+.rec-head { display: flex; align-items: center; gap: 12px; }
+.rec-head h2 { margin: 0; font-size: 1.5rem; font-weight: 900; flex: 1; text-wrap: balance; }
+.rec-head h2 span { color: var(--kid); }
+.rec section { background: var(--paper); border-radius: 18px; padding: 16px; box-shadow: 0 2px 0 var(--desk-deep); }
+.rec h3 { margin: 0 0 12px; font-size: 1.1rem; font-weight: 900; }
+.hero { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.hero .big { font-size: 3.6rem; font-weight: 900; line-height: 1; color: var(--kid); font-variant-numeric: tabular-nums; }
+.hero .big small { font-size: 1.3rem; color: var(--ink); margin-left: 4px; }
+.hero .msg { font-size: 1.1rem; font-weight: 700; }
+.meter { height: 16px; background: #eef2f8; border-radius: 999px; overflow: hidden; margin-top: 8px; width: min(320px, 70vw); }
+.meter i { display: block; height: 100%; background: var(--sun); border-radius: 999px; }
+.medals { display: flex; flex-wrap: wrap; gap: 6px; }
+.stk-page { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 10px; justify-items: center; }
+.slot { width: 58px; height: 58px; border-radius: 50%; border: 3px dashed #cfd9e8; box-sizing: border-box; display: grid; place-items: center; color: #b3c0d4; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stk { display: block; }
+.stk.new { animation: pop .6s cubic-bezier(.2,1.6,.4,1) both; }
+.prog { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.prog-card { display: flex; align-items: center; gap: 10px; background: #f5f8fc; border-radius: 14px; padding: 10px; min-width: 0; }
+.prog-card b { display: block; font-size: 1rem; }
+.prog-card span { font-size: .9rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.hmap { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.hmap div { width: 48px; height: 48px; border-radius: 10px; display: grid; place-items: center; font: 600 1.6rem "Klee One", var(--font-ui); border: 2px dashed #cfd9e8; color: #b3c0d4; box-sizing: border-box; }
+.hmap div.done { background: var(--kid6); border: 0; color: #fff; }
+.hnote { margin: 8px 0 0; font-weight: 700; color: var(--ink-soft); }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.day { display: grid; justify-items: center; gap: 4px; font-size: .8rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.day i { width: 40px; height: 40px; border-radius: 50%; border: 2px dashed #cfd9e8; box-sizing: border-box; display: grid; place-items: center; font-style: normal; font-weight: 900; color: #fff; font-size: 1rem; }
+.day.on i { background: var(--red); border: 0; }
+.day.today { color: var(--ink); font-weight: 900; }
+.rec .save-note { font-size: .82rem; color: var(--ink-soft); margin: 0; text-align: center; }
+
+.toast {
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 20px); z-index: 60;
+  transform: translateX(-50%); background: var(--ink); color: #fff;
+  font-weight: 700; font-size: 1.05rem; padding: 12px 20px; border-radius: 14px;
+  max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center;
+  box-shadow: 0 8px 24px -8px rgba(0,0,0,.4);
+}
+
+@media (orientation: portrait), (max-width: 640px) {
+  .work { flex-direction: column; }
+  .tools { width: auto; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); overflow: visible; }
+  .tools .full { grid-column: span 2; }
+}
+@media (prefers-reduced-motion: reduce) { .stamp.pop { animation: none; transform: rotate(-10deg); } }
+</style>
+
+<div class="app">
+  <div class="bar">
+    <h1 class="brand">おうち<span>プリント</span></h1>
+    <div class="kids" role="group" aria-label="だれがやる？">
+      <button id="kid6" data-kid="6" aria-pressed="true">6さい</button>
+      <button id="kid3" data-kid="3" aria-pressed="false">3さい</button>
+    </div>
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <div class="bar-right">
+      <button class="pill" id="btnRec">
+        <svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>きろく<span class="badge" id="recBadge">0</span></button>
+      <button class="pill" id="btnFs" aria-label="ぜんがめん">
+        <svg viewBox="0 0 24 24" id="fsIcon"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span id="fsLabel">ぜんがめん</span></button>
+    </div>
+  </div>
+
+  <div class="work">
+    <div class="stage" id="stage">
+      <div class="sheet" id="sheet">
+        <canvas id="cBase"></canvas>
+        <canvas id="cInk"></canvas>
+        <canvas id="cTop"></canvas>
+        <svg class="stamp" id="stamp" viewBox="-100 -100 200 236" hidden aria-label="はなまる"></svg>
+      </div>
+    </div>
+
+    <div class="tools" id="tools">
+      <div class="full" id="swatches" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"></div>
+      <div class="sizes full" id="sizes"></div>
+      <button class="tool" id="btnEraser" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M16 3l5 5-10 10H6l-3-3z"/><path d="M11 18h10"/></svg>けしゴム</button>
+      <button class="tool" id="btnUndo">
+        <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>もどす</button>
+      <button class="tool" id="btnClear">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>ぜんぶけす</span></button>
+      <button class="tool" id="btnAnswer" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>こたえ</button>
+      <button class="tool maru" id="btnMaru">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12m-2 0a2 2 0 104 0a4 4 0 10-8 0"/></svg>はなまる</button>
+      <button class="tool next" id="btnNext">
+        <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>つぎ</button>
+    </div>
+  </div>
+</div>
+
+<div class="rec" id="rec" hidden role="dialog" aria-labelledby="recTitle">
+  <div class="rec-in">
+    <div class="rec-head">
+      <h2 id="recTitle"></h2>
+      <button class="tool" id="recClose" style="min-width:90px;font-size:1rem">とじる</button>
+    </div>
+    <section class="hero" id="recHero"></section>
+    <section>
+      <h3>シールちょう</h3>
+      <div class="stk-page" id="stkPage"></div>
+    </section>
+    <section>
+      <h3>どこまで できたかな</h3>
+      <div id="recProg"></div>
+    </section>
+    <section>
+      <h3>がんばった ひ</h3>
+      <div class="days" id="recDays"></div>
+    </section>
+    <p class="save-note" id="saveNote"></p>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(() => {
+const W = 1000, H = 700;
+const INK = '#24324a', LINE = '#9fb4d6', GUIDE = '#d6e0ee', TRACE = '#c3cfdf', RED = '#e5484d';
+const UI = '"Zen Maru Gothic", "Hiragino Maru Gothic ProN", sans-serif';
+const KLEE = '"Klee One", "Zen Maru Gothic", serif';
+
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(0, i); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pick = a => a[rnd(0, a.length - 1)];
+
+/* ---------- drawing helpers ---------- */
+function rrect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function text(ctx, s, x, y, size, color = INK, align = 'left', font = UI, weight = 700) {
+  ctx.font = `${weight} ${size}px ${font}`; ctx.fillStyle = color;
+  ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+  return ctx.measureText(s).width;
+}
+function dotted(ctx, pathFn, width = 11) {
+  ctx.save(); ctx.setLineDash([0.1, 21]); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.lineWidth = width; ctx.strokeStyle = '#aebcd2'; ctx.beginPath(); pathFn(); ctx.stroke(); ctx.restore();
+}
+function dot(ctx, x, y, r, color) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); }
+
+function paper(ctx, title, kidColor) {
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = kidColor; ctx.fillRect(0, 0, 14, H);
+  text(ctx, title, 48, 56, 40, INK, 'left', UI, 900);
+  text(ctx, 'なまえ', 640, 56, 22, '#7a8aa3', 'left', UI, 700);
+  ctx.strokeStyle = LINE; ctx.lineWidth = 3; rrect(ctx, 715, 26, 255, 60, 10); ctx.stroke();
+}
+
+/* ---------- pictures (fill = colored icon, line = coloring outline) ---------- */
+function setLine(ctx, lw) { ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; }
+function apple(ctx, x, y, s, mode) {
+  const body = () => {
+    ctx.beginPath(); ctx.moveTo(x, y - s * .6);
+    ctx.bezierCurveTo(x + s * .5, y - s * 1, x + s * 1.15, y - s * .6, x + s * .95, y + s * .2);
+    ctx.bezierCurveTo(x + s * .8, y + s * .9, x + s * .35, y + s * 1.05, x, y + s * .85);
+    ctx.bezierCurveTo(x - s * .35, y + s * 1.05, x - s * .8, y + s * .9, x - s * .95, y + s * .2);
+    ctx.bezierCurveTo(x - s * 1.15, y - s * .6, x - s * .5, y - s * 1, x, y - s * .6); ctx.closePath();
+  };
+  const leaf = () => { ctx.beginPath(); ctx.ellipse(x + s * .38, y - s * .92, s * .3, s * .14, -0.5, 0, Math.PI * 2); };
+  const stem = () => { ctx.beginPath(); ctx.moveTo(x, y - s * .58); ctx.quadraticCurveTo(x - s * .02, y - s * .9, x + s * .12, y - s * 1.1); };
+  if (mode === 'fill') {
+    body(); ctx.fillStyle = '#e5484d'; ctx.fill();
+    ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = s * .12; ctx.lineCap = 'round'; stem(); ctx.stroke();
+    leaf(); ctx.fillStyle = '#3fa45b'; ctx.fill();
+    dot(ctx, x - s * .45, y - s * .2, s * .14, 'rgba(255,255,255,.55)');
+  } else { setLine(ctx, mode); body(); ctx.stroke(); stem(); ctx.stroke(); leaf(); ctx.stroke(); }
+}
+function starPath(ctx, x, y, s, inner = .45) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? s * inner : s, a = -Math.PI / 2 + i * Math.PI / 5;
+    const px = x + r * Math.cos(a), py = y + r * Math.sin(a);
+    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+  }
+  ctx.closePath();
+}
+function star(ctx, x, y, s, mode) {
+  starPath(ctx, x, y, s * 1.1);
+  if (mode === 'fill') { ctx.fillStyle = '#f5b301'; ctx.fill(); } else { setLine(ctx, mode); ctx.stroke(); }
+}
+function fish(ctx, x, y, s, mode) {
+  const tail = () => { ctx.beginPath(); ctx.moveTo(x + s * .9, y - s * .14); ctx.lineTo(x + s * 1.45, y - s * .52); ctx.lineTo(x + s * 1.45, y + s * .52); ctx.lineTo(x + s * .9, y + s * .14); };
+  const body = () => { ctx.beginPath(); ctx.ellipse(x, y, s, s * .62, 0, 0, Math.PI * 2); };
+  if (mode === 'fill') {
+    x -= s * .2; s *= .9;
+    tail(); ctx.closePath(); ctx.fillStyle = '#2b6cb0'; ctx.fill();
+    body(); ctx.fillStyle = '#4a90d9'; ctx.fill();
+    dot(ctx, x - s * .5, y - s * .14, s * .16, '#fff'); dot(ctx, x - s * .5, y - s * .14, s * .08, INK);
+  } else {
+    setLine(ctx, mode); tail(); ctx.stroke(); body(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x - s * .5, y - s * .14, s * .1, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x - s * 1.25, y - s * .1, s * .62, -0.35, 0.35); ctx.stroke(); // gill
+    ctx.beginPath(); ctx.moveTo(x - s * .1, y - s * .6); ctx.quadraticCurveTo(x + s * .2, y - s * .95, x + s * .5, y - s * .5); ctx.stroke(); // fin
+  }
+}
+function flower(ctx, x, y, s, mode, withStem) {
+  if (withStem && mode !== 'fill') {
+    setLine(ctx, mode);
+    ctx.beginPath(); ctx.moveTo(x, y + s * 1.05); ctx.lineTo(x, y + s * 2.4); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x - s * .42, y + s * 1.8, s * .42, s * .18, -0.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x + s * .42, y + s * 1.55, s * .42, s * .18, 0.5, 0, Math.PI * 2); ctx.stroke();
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = -Math.PI / 2 + i * Math.PI * 2 / 5;
+    ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * s * .7, y + Math.sin(a) * s * .7, s * .36, s * .28, a, 0, Math.PI * 2);
+    if (mode === 'fill') { ctx.fillStyle = '#ec6aa8'; ctx.fill(); } else { setLine(ctx, mode); ctx.stroke(); }
+  }
+  ctx.beginPath(); ctx.arc(x, y, s * .34, 0, Math.PI * 2);
+  if (mode === 'fill') { ctx.fillStyle = '#f5b301'; ctx.fill(); } else ctx.stroke();
+}
+function house(ctx, x, y, s, mode) {
+  setLine(ctx, mode);
+  ctx.beginPath(); ctx.rect(x - s * .75, y - s * .15, s * 1.5, s * 1.05); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - s * .95, y - s * .1); ctx.lineTo(x, y - s * .95); ctx.lineTo(x + s * .95, y - s * .1); ctx.closePath(); ctx.stroke();
+  ctx.beginPath(); ctx.rect(x - s * .55, y + s * .3, s * .38, s * .6); ctx.stroke();
+  ctx.beginPath(); ctx.rect(x + s * .12, y + s * .1, s * .42, s * .38); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + s * .33, y + s * .1); ctx.lineTo(x + s * .33, y + s * .48); ctx.moveTo(x + s * .12, y + s * .29); ctx.lineTo(x + s * .54, y + s * .29); ctx.stroke();
+  ctx.beginPath(); ctx.rect(x + s * .35, y - s * .78, s * .2, s * .38); ctx.stroke(); // chimney
+}
+function bear(ctx, x, y, s, color) {
+  dot(ctx, x - s * .72, y - s * .7, s * .38, color); dot(ctx, x + s * .72, y - s * .7, s * .38, color);
+  dot(ctx, x, y, s, color);
+  dot(ctx, x, y + s * .3, s * .38, '#fff6e8');
+  dot(ctx, x - s * .36, y - s * .18, s * .11, INK); dot(ctx, x + s * .36, y - s * .18, s * .11, INK);
+  dot(ctx, x, y + s * .2, s * .12, INK);
+}
+const ICONS = { apple, star, fish, flower };
+const ICON_KEYS = Object.keys(ICONS);
+
+/* ---------- sheets ---------- */
+const HIRA = ['あいうえお', 'かきくけこ', 'さしすせそ', 'たちつてと', 'なにぬねの', 'はひふへほ', 'まみむめも', 'やゆよ', 'らりるれろ', 'わをん'];
+
+function calcSheet(id, name, op) {
+  return {
+    id, name, title: op === '+' ? 'たしざん' : 'ひきざん', hasAnswer: true,
+    gen() {
+      const seen = new Set(), list = [];
+      while (list.length < 8) {
+        let a, b;
+        if (op === '+') { a = rnd(1, 9); b = rnd(1, 10 - a); } else { a = rnd(2, 10); b = rnd(1, a - 1); }
+        const k = a + op + b; if (seen.has(k)) continue; seen.add(k);
+        list.push({ a, b, ans: op === '+' ? a + b : a - b });
+      }
+      return { list };
+    },
+    base(ctx, p) {
+      p.boxes = [];
+      p.list.forEach((q, i) => {
+        const col = i < 4 ? 0 : 1, row = i % 4;
+        const x = [70, 540][col], y = 168 + row * 135;
+        text(ctx, `(${i + 1})`, x, y, 26, '#7a8aa3', 'left', UI, 700);
+        const tw = text(ctx, `${q.a} ${op === '+' ? '＋' : '－'} ${q.b} ＝`, x + 62, y, 62, INK, 'left', UI, 700);
+        const bx = x + 62 + tw + 18;
+        ctx.strokeStyle = LINE; ctx.lineWidth = 4; rrect(ctx, bx, y - 52, 112, 104, 12); ctx.stroke();
+        p.boxes.push([bx, y]);
+      });
+    },
+    top(ctx, p, ans) {
+      if (!ans) return;
+      p.list.forEach((q, i) => { const [bx, y] = p.boxes[i]; text(ctx, String(q.ans), bx + 104, y + 32, 34, RED, 'right'); });
+    },
+  };
+}
+
+const SHEETS = {
+  '6': [
+    {
+      id: 'hira', name: 'ひらがな', title: 'ひらがなを かこう', hasAnswer: false,
+      gen(prev) {
+        if (prev) return { row: (prev.row + 1) % HIRA.length };
+        const done = REC['6'].hira; let i = 0;
+        while (done.includes(i) && i < HIRA.length - 1) i++;
+        return { row: i };
+      },
+      base(ctx, p) {
+        const chars = [...HIRA[p.row]], n = chars.length, cell = 124, gap = 38;
+        const x0 = (W - (n * cell + (n - 1) * gap)) / 2, y0 = 124;
+        chars.forEach((c, i) => {
+          const x = x0 + i * (cell + gap);
+          for (let r = 0; r < 4; r++) {
+            const y = y0 + r * (cell + 13);
+            ctx.save(); ctx.setLineDash([6, 8]); ctx.strokeStyle = GUIDE; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(x + cell / 2, y); ctx.lineTo(x + cell / 2, y + cell);
+            ctx.moveTo(x, y + cell / 2); ctx.lineTo(x + cell, y + cell / 2); ctx.stroke(); ctx.restore();
+            ctx.strokeStyle = r === 0 ? INK : LINE; ctx.lineWidth = r === 0 ? 3 : 3;
+            ctx.strokeRect(x, y, cell, cell);
+            if (r < 3) text(ctx, c, x + cell / 2, y + cell / 2 + 4, 98, r === 0 ? INK : TRACE, 'center', KLEE, 600);
+          }
+        });
+      },
+    },
+    calcSheet('tasu', 'たしざん', '+'),
+    calcSheet('hiku', 'ひきざん', '-'),
+    {
+      id: 'kazu6', name: 'かず', title: 'いくつ あるかな？', hasAnswer: true,
+      gen() {
+        const ns = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).slice(0, 4);
+        return { rows: ns.map(n => ({ n, icon: pick(ICON_KEYS) })) };
+      },
+      base(ctx, p) {
+        p.rows.forEach((row, i) => {
+          const y = 168 + i * 135;
+          ctx.fillStyle = '#f3f6fb'; rrect(ctx, 40, y - 58, 920, 116, 16); ctx.fill();
+          for (let k = 0; k < row.n; k++) ICONS[row.icon](ctx, 98 + k * 68, y + 2, 25, 'fill');
+          ctx.strokeStyle = LINE; ctx.lineWidth = 4; ctx.fillStyle = '#fff';
+          rrect(ctx, 790, y - 48, 112, 96, 12); ctx.fill(); ctx.stroke();
+          text(ctx, 'こ', 920, y + 6, 34, INK);
+        });
+      },
+      top(ctx, p, ans) { if (ans) p.rows.forEach((row, i) => text(ctx, String(row.n), 894, 168 + i * 135 + 28, 32, RED, 'right')); },
+    },
+    {
+      id: 'tokei', name: 'とけい', title: 'なんじ かな？', hasAnswer: true,
+      gen() {
+        const hs = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).slice(0, 6);
+        const ms = shuffle([0, 0, 0, 30, 30, 30]);
+        return { list: hs.map((h, i) => ({ h, m: ms[i] })) };
+      },
+      pos(i) { return [190 + (i % 3) * 310, i < 3 ? 200 : 465]; },
+      base(ctx, p) {
+        p.list.forEach((t, i) => {
+          const [cx, cy] = this.pos(i), r = 88;
+          ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fillStyle = '#f7f9fc'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.stroke();
+          for (let k = 0; k < 60; k++) {
+            const a = k / 60 * Math.PI * 2, big = k % 5 === 0, r1 = big ? r - 12 : r - 7;
+            ctx.beginPath(); ctx.moveTo(cx + Math.sin(a) * r1, cy - Math.cos(a) * r1);
+            ctx.lineTo(cx + Math.sin(a) * (r - 3), cy - Math.cos(a) * (r - 3));
+            ctx.strokeStyle = big ? INK : '#9aa8bd'; ctx.lineWidth = big ? 3 : 1.5; ctx.stroke();
+          }
+          for (let n = 1; n <= 12; n++) {
+            const a = n / 12 * Math.PI * 2;
+            text(ctx, String(n), cx + Math.sin(a) * (r - 28), cy - Math.cos(a) * (r - 28) + 2, 22, INK, 'center', UI, 700);
+          }
+          const hand = (ang, len, w, color) => {
+            ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(ang) * len, cy - Math.cos(ang) * len);
+            ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.stroke();
+          };
+          hand(((t.h % 12) + t.m / 60) / 12 * Math.PI * 2, r * .5, 9, INK);
+          hand(t.m / 60 * Math.PI * 2, r * .78, 5, '#2f6fd6');
+          dot(ctx, cx, cy, 7, INK);
+          const y = cy + 128, x = cx - 128;
+          ctx.strokeStyle = LINE; ctx.lineWidth = 3.5;
+          rrect(ctx, x, y - 32, 74, 64, 10); ctx.stroke();
+          text(ctx, 'じ', x + 80, y + 3, 30, INK);
+          rrect(ctx, x + 120, y - 32, 74, 64, 10); ctx.stroke();
+          text(ctx, 'ふん', x + 200, y + 3, 30, INK);
+        });
+        text(ctx, 'みじかい はり ＝ 「じ」   ながい はり ＝ 「ふん」', W / 2, 676, 22, '#7a8aa3', 'center');
+      },
+      top(ctx, p, ans) {
+        if (!ans) return;
+        p.list.forEach((t, i) => {
+          const [cx, cy] = this.pos(i), y = cy + 128, x = cx - 128;
+          text(ctx, String(t.h), x + 68, y + 18, 26, RED, 'right');
+          text(ctx, String(t.m), x + 188, y + 18, 26, RED, 'right');
+        });
+      },
+    },
+  ],
+  '3': [
+    {
+      id: 'sen', name: 'せん', title: 'せんを なぞろう', hasAnswer: false,
+      gen() { return { types: shuffle(['straight', 'wave', 'zigzag', 'bumps', 'big']).slice(0, 4), colors: shuffle(['#c98a4b', '#f2a7c3', '#9ccf8f', '#f5c25b']) }; },
+      base(ctx, p) {
+        p.types.forEach((t, i) => {
+          const y = 172 + i * 138, x0 = 150, x1 = 850;
+          dotted(ctx, () => {
+            ctx.moveTo(x0, y);
+            if (t === 'straight') ctx.lineTo(x1, y);
+            if (t === 'wave' || t === 'big') {
+              const per = t === 'wave' ? 2 : 1, amp = t === 'wave' ? 34 : 44;
+              for (let x = x0; x <= x1; x += 4) ctx.lineTo(x, y - amp * Math.sin((x - x0) / (x1 - x0) * Math.PI * 2 * per));
+            }
+            if (t === 'zigzag') for (let k = 1; k <= 8; k++) ctx.lineTo(x0 + k * (x1 - x0) / 8, k === 8 ? y : y + (k % 2 ? -38 : 38));
+            if (t === 'bumps') for (let k = 0; k < 4; k++) { const a = x0 + k * 175; ctx.quadraticCurveTo(a + 87, y - 95, a + 175, y); }
+          });
+          bear(ctx, 88, y, 34, p.colors[i]);
+          ctx.save(); starPath(ctx, 915, y, 40); ctx.fillStyle = '#f5b301'; ctx.fill(); ctx.restore();
+        });
+      },
+    },
+    {
+      id: 'katachi', name: 'かたち', title: 'かたちを なぞろう', hasAnswer: false,
+      gen() { return { shapes: shuffle(['まる', 'さんかく', 'しかく', 'ほし', 'ハート', 'ひしがた']).slice(0, 3) }; },
+      base(ctx, p) {
+        p.shapes.forEach((s, i) => {
+          const cx = 190 + i * 310, cy = 365, r = 125;
+          let start;
+          dotted(ctx, () => {
+            if (s === 'まる') { ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI * 1.5); start = [cx, cy - r]; }
+            if (s === 'さんかく') { ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy + r * .78); ctx.lineTo(cx - r, cy + r * .78); ctx.closePath(); start = [cx, cy - r]; }
+            if (s === 'しかく') { const h = r * .86; ctx.rect(cx - h, cy - h, h * 2, h * 2); start = [cx - h, cy - h]; }
+            if (s === 'ひしがた') { ctx.moveTo(cx, cy - r * 1.1); ctx.lineTo(cx + r * .8, cy); ctx.lineTo(cx, cy + r * 1.1); ctx.lineTo(cx - r * .8, cy); ctx.closePath(); start = [cx, cy - r * 1.1]; }
+            if (s === 'ハート') { ctx.moveTo(cx, cy - r * .45); ctx.bezierCurveTo(cx + r * .6, cy - r * 1.1, cx + r * 1.35, cy - r * .1, cx, cy + r * .9); ctx.bezierCurveTo(cx - r * 1.35, cy - r * .1, cx - r * .6, cy - r * 1.1, cx, cy - r * .45); start = [cx, cy - r * .45]; }
+            if (s === 'ほし') {
+              for (let k = 0; k <= 10; k++) { const rr = k % 2 ? r * .45 : r * 1.08, a = -Math.PI / 2 + k * Math.PI / 5; ctx.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); }
+              start = [cx, cy - r * 1.08];
+            }
+          }, 12);
+          dot(ctx, start[0], start[1], 14, '#3fa45b');
+          text(ctx, s, cx, 590, 40, INK, 'center', UI, 700);
+        });
+      },
+    },
+    {
+      id: 'nuri', name: 'いろぬり', title: 'いろを ぬろう', hasAnswer: false, fat: true,
+      gen(prev) { const list = ['apple', 'fish', 'flower', 'house', 'star']; return { pic: list[prev ? (list.indexOf(prev.pic) + 1) % list.length : 0] }; },
+      base(ctx) { text(ctx, 'すきな いろで ぬってね', W / 2, 668, 28, '#7a8aa3', 'center'); },
+      top(ctx, p) {
+        const lw = 9;
+        if (p.pic === 'apple') apple(ctx, 500, 400, 230, lw);
+        if (p.pic === 'fish') fish(ctx, 430, 390, 240, lw);
+        if (p.pic === 'flower') flower(ctx, 500, 250, 135, lw, true);
+        if (p.pic === 'house') house(ctx, 500, 390, 270, lw);
+        if (p.pic === 'star') star(ctx, 500, 395, 240, lw);
+      },
+    },
+    {
+      id: 'kazu3', name: 'かず', title: 'いくつ あるかな？', hasAnswer: true,
+      gen() {
+        const ns = shuffle([1, 2, 3, 4, 5]).slice(0, 3);
+        return { rows: ns.map(n => {
+          const others = shuffle([1, 2, 3, 4, 5].filter(v => v !== n)).slice(0, 2);
+          return { n, icon: pick(ICON_KEYS), choices: [n, ...others].sort((a, b) => a - b) };
+        }) };
+      },
+      base(ctx, p) {
+        text(ctx, 'おなじ かずに ○を つけてね', 48, 112, 24, '#7a8aa3');
+        p.rows.forEach((row, i) => {
+          const y = 230 + i * 160;
+          ctx.fillStyle = '#f3f6fb'; rrect(ctx, 40, y - 68, 920, 136, 18); ctx.fill();
+          for (let k = 0; k < row.n; k++) ICONS[row.icon](ctx, 112 + k * 100, y + 4, 38, 'fill');
+          row.choices.forEach((c, j) => text(ctx, String(c), 680 + j * 110, y + 4, 72, INK, 'center', UI, 900));
+        });
+      },
+      top(ctx, p, ans) {
+        if (!ans) return;
+        p.rows.forEach((row, i) => {
+          const j = row.choices.indexOf(row.n), y = 230 + i * 160;
+          ctx.strokeStyle = RED; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(680 + j * 110, y + 2, 50, 0, Math.PI * 2); ctx.stroke();
+        });
+      },
+    },
+  ],
+};
+
+/* ---------- state ---------- */
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+let kid = store.get('kid') === '3' ? '3' : '6';
+const current = { '6': SHEETS['6'][0].id, '3': SHEETS['3'][0].id };
+try { const c = JSON.parse(store.get('current') || '{}'); if (c['6']) current['6'] = c['6']; if (c['3']) current['3'] = c['3']; } catch {}
+const data = {};
+
+/* ---------- records (シールちょう) ---------- */
+const PAGE = 20; // stickers per page; a full page earns a medal
+const emptyRec = () => ({ total: 0, counts: {}, hira: [], days: {}, log: [] });
+function normRec(o) {
+  const r = emptyRec(); if (!o || typeof o !== 'object') return r;
+  r.total = Number(o.total) || 0;
+  if (o.counts && typeof o.counts === 'object') for (const k in o.counts) r.counts[k] = Number(o.counts[k]) || 0;
+  if (Array.isArray(o.hira)) r.hira = o.hira.map(Number).filter(n => n >= 0 && n < 10);
+  if (o.days && typeof o.days === 'object') for (const k in o.days) r.days[k] = Number(o.days[k]) || 0;
+  if (Array.isArray(o.log)) r.log = o.log.filter(e => e && typeof e.s === 'string').slice(-300);
+  return r;
+}
+const REC = { '6': emptyRec(), '3': emptyRec() };
+for (const k of ['6', '3']) { try { REC[k] = normRec(JSON.parse(store.get('rec' + k) || 'null')); } catch {} }
+let recDb = null, recUid = null, recChain = Promise.resolve(), recSynced = false;
+const recPath = k => `data/users/${recUid}/kid${k}`;
+function today(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function saveRec(k) {
+  store.set('rec' + k, JSON.stringify(REC[k]));
+  if (!recDb) return;
+  const snapshot = JSON.parse(JSON.stringify(REC[k]));
+  recChain = recChain.then(() => recDb.doc(recPath(k)).set(snapshot)).catch(() => {});
+}
+async function connectRec() {
+  let tries = 0;
+  while (!(window.claude && window.claude.use) && tries++ < 20) await new Promise(r => setTimeout(r, 500));
+  if (!(window.claude && window.claude.use)) return;
+  const [d, u] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+  if (!d || !u) return;
+  const id = await u.id(); if (!id) return;
+  recDb = d; recUid = id;
+  for (const k of ['6', '3']) {
+    try {
+      const snap = await Promise.race([d.doc(recPath(k)).get(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 10000))]);
+      const remote = snap.exists ? normRec(snap.data()) : null;
+      if (remote && remote.total >= REC[k].total) { REC[k] = remote; store.set('rec' + k, JSON.stringify(remote)); }
+      else if (REC[k].total > 0) saveRec(k);
+    } catch {}
+  }
+  recSynced = true;
+  updateBadge(); if (!$('rec').hidden) renderRec();
+}
+function addRecord(def, problem) {
+  const r = REC[kid], d = today();
+  r.total++; r.counts[def.id] = (r.counts[def.id] || 0) + 1; r.days[d] = (r.days[d] || 0) + 1;
+  const e = { s: def.id, d };
+  if (def.id === 'hira') { e.r = problem.row; if (!r.hira.includes(problem.row)) r.hira.push(problem.row); }
+  r.log.push(e); if (r.log.length > 300) r.log.shift();
+  saveRec(kid); updateBadge();
+  if (r.total % PAGE === 0) toast(`シールが ${PAGE}まい たまった！ メダル ゲット！`);
+  else toast(`シールを 1まい もらったよ！（あと ${PAGE - r.total % PAGE}まいで メダル）`);
+}
+
+/* sticker art, drawn in a 100×100 box */
+const STK = {
+  hira: { bg: '#2f6fd6', t: e => HIRA[(e && e.r) || 0][0], font: KLEE, w: 600 },
+  tasu: { bg: '#ef7d22', t: () => '＋' }, hiku: { bg: '#8b5cf6', t: () => '－' },
+  kazu6: { bg: '#ffe0e0', icon: 'apple' }, kazu3: { bg: '#dcf2e1', icon: 'fish' },
+  tokei: { bg: '#d9f2f2', icon: 'clock' }, sen: { bg: '#fdebd6', icon: 'bear' },
+  katachi: { bg: '#fff0bf', icon: 'star' }, nuri: { bg: '#fde0ee', icon: 'flower' },
+};
+function drawSticker(ctx, id, e) {
+  if (id === 'medal') {
+    ctx.fillStyle = '#e5484d'; ctx.beginPath(); ctx.moveTo(30, 52); ctx.lineTo(18, 98); ctx.lineTo(32, 90); ctx.lineTo(42, 100); ctx.lineTo(50, 60); ctx.fill();
+    ctx.fillStyle = '#2f6fd6'; ctx.beginPath(); ctx.moveTo(70, 52); ctx.lineTo(82, 98); ctx.lineTo(68, 90); ctx.lineTo(58, 100); ctx.lineTo(50, 60); ctx.fill();
+    dot(ctx, 50, 42, 40, '#d99a00'); dot(ctx, 50, 42, 33, '#f6c343');
+    starPath(ctx, 50, 43, 22); ctx.fillStyle = '#fff'; ctx.fill(); return;
+  }
+  const s = STK[id] || STK.katachi;
+  ctx.save(); ctx.shadowColor = 'rgba(36,50,74,.25)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
+  dot(ctx, 50, 50, 46, '#fff'); ctx.restore();
+  dot(ctx, 50, 50, 40, s.bg);
+  if (s.t) { text(ctx, s.t(e), 50, 53, 50, '#fff', 'center', s.font || UI, s.w || 900); return; }
+  if (s.icon === 'apple') apple(ctx, 50, 54, 24, 'fill');
+  if (s.icon === 'fish') fish(ctx, 52, 50, 28, 'fill');
+  if (s.icon === 'star') star(ctx, 50, 52, 26, 'fill');
+  if (s.icon === 'flower') flower(ctx, 50, 50, 26, 'fill');
+  if (s.icon === 'bear') bear(ctx, 50, 56, 20, '#c98a4b');
+  if (s.icon === 'clock') {
+    dot(ctx, 50, 50, 25, '#fff'); ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(50, 50, 25, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(50, 50); ctx.lineTo(50, 32); ctx.moveTo(50, 50); ctx.lineTo(62, 56); ctx.stroke();
+  }
+}
+function stickerEl(id, e, px, tilt = 0) {
+  const c = document.createElement('canvas'), dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  c.width = c.height = Math.round(px * dpr); c.style.width = c.style.height = px + 'px'; c.className = 'stk';
+  if (tilt) c.style.transform = `rotate(${tilt}deg)`;
+  const x = c.getContext('2d'); x.scale(px * dpr / 100, px * dpr / 100); drawSticker(x, id, e);
+  return c;
+}
+function updateBadge() { $('recBadge').textContent = String(REC[kid].total); }
+function el(tag, cls, txt) { const n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; }
+
+function renderRec(newOne) {
+  const r = REC[kid];
+  const title = $('recTitle'); title.textContent = '';
+  title.append(el('span', null, kid + 'さい'), document.createTextNode('の がんばりシール'));
+
+  // hero: total, medals, meter to next medal
+  const hero = $('recHero'); hero.textContent = '';
+  const left = el('div'); const big = el('div', 'big', String(r.total)); big.append(el('small', null, 'まい'));
+  left.append(big); hero.append(left);
+  const right = el('div'); const inPage = r.total % PAGE, medals = Math.floor(r.total / PAGE);
+  right.append(el('div', 'msg', r.total === 0 ? 'はなまるを もらうと シールが もらえるよ' : `あと ${PAGE - inPage}まいで メダル！`));
+  const meter = el('div', 'meter'); const fill = el('i'); fill.style.width = (inPage / PAGE * 100) + '%'; meter.append(fill); right.append(meter);
+  hero.append(right);
+  if (medals) {
+    const m = el('div', 'medals'); m.setAttribute('aria-label', `メダル ${medals}こ`);
+    for (let i = 0; i < Math.min(medals, 30); i++) m.append(stickerEl('medal', null, 48));
+    if (medals > 30) m.append(el('b', null, `×${medals}`));
+    hero.append(m);
+  }
+
+  // current sticker page
+  const page = $('stkPage'); page.textContent = '';
+  const onPage = r.total === 0 ? 0 : (inPage || PAGE);
+  const shown = r.log.slice(-onPage);
+  for (let i = 0; i < PAGE; i++) {
+    const e = shown[i];
+    if (e) { const c = stickerEl(e.s, e, 60, ((i * 37) % 17) - 8); if (newOne && i === shown.length - 1) c.classList.add('new'); page.append(c); }
+    else page.append(el('div', 'slot', String(i + 1)));
+  }
+
+  // progress per sheet
+  const prog = $('recProg'); prog.textContent = '';
+  const grid = el('div', 'prog');
+  SHEETS[kid].forEach(def => {
+    const card = el('div', 'prog-card'); const n = r.counts[def.id] || 0;
+    card.append(stickerEl(def.id, { r: 0 }, 46));
+    const t = el('div'); t.append(el('b', null, def.name), el('span', null, n ? `${n}かい できた` : 'まだ だよ'));
+    card.append(t); grid.append(card);
+  });
+  prog.append(grid);
+  if (kid === '6') {
+    const map = el('div', 'hmap');
+    HIRA.forEach((row, i) => { const c = el('div', r.hira.includes(i) ? 'done' : '', row[0]); c.title = row; map.append(c); });
+    prog.append(map, el('p', 'hnote', `ひらがな ${r.hira.length} / ${HIRA.length} ぎょう できたよ`));
+  }
+
+  // last 14 days
+  const days = $('recDays'); days.textContent = '';
+  const now = new Date(), wk = ['にち', 'げつ', 'か', 'すい', 'もく', 'きん', 'ど'];
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i), key = today(d), n = r.days[key] || 0;
+    const cell = el('div', 'day' + (n ? ' on' : '') + (i === 0 ? ' today' : ''));
+    cell.append(el('span', null, `${d.getMonth() + 1}/${d.getDate()}`), el('i', null, n ? String(n) : ''), el('span', null, i === 0 ? 'きょう' : wk[d.getDay()]));
+    days.append(cell);
+  }
+  $('saveNote').textContent = recDb ? 'きろくは アカウントに ほぞんされています' : (window.KP_APP ? 'きろくは この タブレットの なかに ほぞんされています' : 'きろくは この たんまつの ブラウザに ほぞんされています');
+}
+let toastT = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2600); }
+const sheetDef = () => SHEETS[kid].find(s => s.id === current[kid]) || SHEETS[kid][0];
+function sd(def = sheetDef()) {
+  if (!data[def.id]) data[def.id] = { problem: def.gen(null), strokes: [], answer: false, stamp: false };
+  return data[def.id];
+}
+
+const COLORS = [['くろ', '#2b2b2b'], ['あか', '#e5484d'], ['あお', '#2f6fd6'], ['みどり', '#2fa25a'], ['きいろ', '#f5c518'], ['オレンジ', '#f28a2e'], ['ピンク', '#ec6aa8'], ['ちゃいろ', '#8a5a2b']];
+const SIZES = [6, 12, 26];
+const tool = { color: COLORS[0][1], size: SIZES[0], eraser: false };
+
+/* ---------- DOM ---------- */
+const $ = id => document.getElementById(id);
+const stage = $('stage'), sheet = $('sheet'), cBase = $('cBase'), cInk = $('cInk'), cTop = $('cTop'), stamp = $('stamp');
+const ctxB = cBase.getContext('2d'), ctxI = cInk.getContext('2d'), ctxT = cTop.getContext('2d');
+
+COLORS.forEach(([n, c], i) => {
+  const b = document.createElement('button'); b.className = 'swatch'; b.id = 'sw' + i;
+  b.style.background = c; b.setAttribute('aria-label', n); b.dataset.color = c;
+  b.onclick = () => { tool.color = c; tool.eraser = false; syncTools(); };
+  $('swatches').appendChild(b);
+});
+SIZES.forEach((s, i) => {
+  const b = document.createElement('button'); b.className = 'tool'; b.id = 'sz' + i;
+  b.setAttribute('aria-label', ['ほそい', 'ふつう', 'ふとい'][i]);
+  b.innerHTML = `<i style="width:${6 + i * 7}px;height:${6 + i * 7}px"></i>`;
+  b.onclick = () => { tool.size = s; syncTools(); };
+  $('sizes').appendChild(b);
+});
+function syncTools() {
+  document.querySelectorAll('.swatch').forEach(b => b.setAttribute('aria-pressed', String(!tool.eraser && b.dataset.color === tool.color)));
+  SIZES.forEach((s, i) => $('sz' + i).setAttribute('aria-pressed', String(tool.size === s)));
+  $('btnEraser').setAttribute('aria-pressed', String(tool.eraser));
+  const def = sheetDef();
+  $('btnAnswer').hidden = !def.hasAnswer;
+  $('btnAnswer').setAttribute('aria-pressed', String(sd().answer));
+}
+
+function renderTabs() {
+  document.body.dataset.kid = kid;
+  ['6', '3'].forEach(k => $('kid' + k).setAttribute('aria-pressed', String(k === kid)));
+  const tabs = $('tabs'); tabs.innerHTML = '';
+  SHEETS[kid].forEach(def => {
+    const b = document.createElement('button'); b.role = 'tab'; b.id = 'tab-' + def.id; b.textContent = def.name;
+    b.setAttribute('aria-selected', String(def.id === current[kid]));
+    b.onclick = () => { current[kid] = def.id; store.set('current', JSON.stringify(current)); openSheet(); };
+    tabs.appendChild(b);
+  });
+}
+
+/* ---------- rendering ---------- */
+let scale = 1;
+function fit() {
+  const r = stage.getBoundingClientRect();
+  let w = r.width, h = w * H / W;
+  if (h > r.height) { h = r.height; w = h * W / H; }
+  w = Math.max(200, Math.floor(w)); h = Math.floor(w * H / W);
+  sheet.style.width = w + 'px'; sheet.style.height = h + 'px';
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  [cBase, cInk, cTop].forEach(c => { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); });
+  scale = cBase.width / W;
+  renderAll();
+}
+function prep(ctx) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.setTransform(scale, 0, 0, scale, 0, 0); }
+function renderBase() {
+  const def = sheetDef(), s = sd(def);
+  prep(ctxB); paper(ctxB, def.title, kid === '6' ? '#2f6fd6' : '#ef7d22'); def.base(ctxB, s.problem);
+  renderTop();
+}
+function renderTop() { const def = sheetDef(), s = sd(def); prep(ctxT); if (def.top) def.top(ctxT, s.problem, s.answer); }
+function drawStroke(ctx, st) {
+  const p = st.pts; ctx.save();
+  ctx.globalCompositeOperation = st.erase ? 'destination-out' : 'source-over';
+  ctx.strokeStyle = ctx.fillStyle = st.color; ctx.lineWidth = st.size; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (p.length === 2) { ctx.beginPath(); ctx.arc(p[0], p[1], st.size / 2, 0, Math.PI * 2); ctx.fill(); }
+  else {
+    ctx.beginPath(); ctx.moveTo(p[0], p[1]);
+    for (let i = 2; i < p.length - 2; i += 2) { const mx = (p[i] + p[i + 2]) / 2, my = (p[i + 1] + p[i + 3]) / 2; ctx.quadraticCurveTo(p[i], p[i + 1], mx, my); }
+    ctx.lineTo(p[p.length - 2], p[p.length - 1]); ctx.stroke();
+  }
+  ctx.restore();
+}
+function renderInk() { prep(ctxI); sd().strokes.forEach(st => drawStroke(ctxI, st)); }
+function renderAll() { renderBase(); renderInk(); }
+
+/* はなまる stamp */
+(function buildStamp() {
+  let d = '', N = 11, R = 78;
+  for (let i = 0; i <= N; i++) {
+    const a = i / N * Math.PI * 2 - Math.PI / 2, x = R * Math.cos(a), y = R * Math.sin(a);
+    if (!i) { d += `M${x.toFixed(1)} ${y.toFixed(1)}`; continue; }
+    const m = (i - .5) / N * Math.PI * 2 - Math.PI / 2;
+    d += ` Q${(R * 1.32 * Math.cos(m)).toFixed(1)} ${(R * 1.32 * Math.sin(m)).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
+  }
+  let sp = '';
+  for (let t = 0; t <= 1; t += .01) { const a = t * Math.PI * 2 * 3.2, r = 6 + t * 52; sp += (t ? ' L' : 'M') + (r * Math.cos(a)).toFixed(1) + ' ' + (r * Math.sin(a)).toFixed(1); }
+  stamp.innerHTML = `<g fill="none" stroke="${RED}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/><path d="${sp}"/></g>
+  <text x="0" y="128" text-anchor="middle" font-family='"Zen Maru Gothic", sans-serif' font-weight="900" font-size="26" fill="${RED}">よくできました</text>`;
+})();
+function showStamp(animate) {
+  const on = sd().stamp; stamp.toggleAttribute('hidden', !on);
+  stamp.classList.remove('pop');
+  if (on && animate) { void stamp.getBoundingClientRect(); stamp.classList.add('pop'); }
+}
+
+function openSheet() {
+  renderTabs();
+  const def = sheetDef();
+  if (def.fat) tool.size = SIZES[2];
+  syncTools(); renderAll(); showStamp(false);
+}
+
+/* ---------- drawing input ---------- */
+let active = null, activeType = '', cur = null, lastPen = 0;
+function pos(e) { const r = sheet.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; }
+function finishStroke() { active = null; activeType = ''; cur = null; renderInk(); saveWork(); }
+sheet.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (e.pointerType === 'pen') lastPen = Date.now();
+  // palm rejection: ignore fingers while a pen is (or was just) in use
+  if (e.pointerType === 'touch' && (activeType === 'pen' || Date.now() - lastPen < 1500)) return;
+  if (active !== null) {
+    if (e.pointerId === active) return;
+    if (activeType === 'touch' && e.pointerType === 'touch') return; // second finger: ignore
+    // pen taking over from a finger, or a stale stroke that never got its pointerup: end it
+    if (activeType === 'touch' && e.pointerType === 'pen' && cur && cur.pts.length <= 4) sd().strokes.pop();
+    finishStroke();
+  }
+  active = e.pointerId; activeType = e.pointerType;
+  try { sheet.setPointerCapture(e.pointerId); } catch {}
+  const [x, y] = pos(e);
+  cur = { color: tool.color, size: tool.eraser ? 40 : tool.size, erase: tool.eraser, pts: [x, y] };
+  sd().strokes.push(cur);
+  drawStroke(ctxI, cur);
+});
+sheet.addEventListener('pointermove', e => {
+  if (e.pointerId !== active || !cur) return;
+  if (e.pointerType === 'pen') lastPen = Date.now();
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  for (const ev of (evs.length ? evs : [e])) {
+    const [x, y] = pos(ev), p = cur.pts, lx = p[p.length - 2], ly = p[p.length - 1];
+    if (Math.hypot(x - lx, y - ly) < 1.5) continue;
+    p.push(x, y);
+    ctxI.save(); ctxI.globalCompositeOperation = cur.erase ? 'destination-out' : 'source-over';
+    ctxI.strokeStyle = cur.color; ctxI.lineWidth = cur.size; ctxI.lineCap = 'round'; ctxI.lineJoin = 'round';
+    ctxI.beginPath(); ctxI.moveTo(lx, ly); ctxI.lineTo(x, y); ctxI.stroke(); ctxI.restore();
+  }
+  e.preventDefault();
+});
+const end = e => { if (e.pointerId !== active) return; if (e.pointerType === 'pen') lastPen = Date.now(); finishStroke(); };
+sheet.addEventListener('pointerup', end);
+sheet.addEventListener('pointercancel', end);
+sheet.addEventListener('lostpointercapture', end);
+sheet.addEventListener('contextmenu', e => e.preventDefault());
+// stop the browser's pull-to-refresh / swipe gestures while writing
+['touchstart', 'touchmove'].forEach(t => sheet.addEventListener(t, e => e.preventDefault(), { passive: false }));
+
+/* buttons answer on finger/pen release, so a tiny wiggle never swallows the tap */
+let tapBtn = null, swallowUntil = 0;
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest && e.target.closest('button');
+  tapBtn = b && e.pointerType !== 'mouse' ? b : null;
+}, true);
+document.addEventListener('pointerup', e => {
+  if (!tapBtn) return;
+  const r = tapBtn.getBoundingClientRect(), b = tapBtn; tapBtn = null;
+  const inside = e.clientX >= r.left - 12 && e.clientX <= r.right + 12 && e.clientY >= r.top - 12 && e.clientY <= r.bottom + 12;
+  if (!inside) return;
+  swallowUntil = Date.now() + 700;
+  b.click(); // untrusted click runs the button's handler once
+}, true);
+document.addEventListener('pointercancel', () => { tapBtn = null; }, true);
+document.addEventListener('click', e => {
+  if (e.isTrusted && Date.now() < swallowUntil && e.target.closest && e.target.closest('button')) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+
+/* keep the work on this device, so a reload never wipes a page in progress */
+let saveT = 0;
+function saveWork() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    try { localStorage.setItem('work', JSON.stringify(data)); } catch {}
+  }, 300);
+}
+try {
+  const w = JSON.parse(store.get('work') || 'null');
+  if (w && typeof w === 'object') for (const k in w) if (w[k] && w[k].problem && Array.isArray(w[k].strokes)) data[k] = w[k];
+} catch {}
+
+/* ---------- buttons ---------- */
+['6', '3'].forEach(k => $('kid' + k).onclick = () => { kid = k; store.set('kid', k); openSheet(); updateBadge(); });
+$('btnEraser').onclick = () => { tool.eraser = !tool.eraser; syncTools(); };
+$('btnUndo').onclick = () => { sd().strokes.pop(); renderInk(); saveWork(); };
+let clearArmed = 0;
+$('btnClear').onclick = () => {
+  const b = $('btnClear');
+  if (!clearArmed) {
+    b.classList.add('warn'); b.querySelector('span').textContent = 'もういちど';
+    clearArmed = setTimeout(() => { clearArmed = 0; b.classList.remove('warn'); b.querySelector('span').textContent = 'ぜんぶけす'; }, 2200);
+    return;
+  }
+  clearTimeout(clearArmed); clearArmed = 0; b.classList.remove('warn'); b.querySelector('span').textContent = 'ぜんぶけす';
+  sd().strokes = []; renderInk(); saveWork();
+};
+$('btnAnswer').onclick = () => { const s = sd(); s.answer = !s.answer; syncTools(); renderTop(); saveWork(); };
+$('btnMaru').onclick = () => {
+  const def = sheetDef(), s = sd(def); s.stamp = !s.stamp; showStamp(true);
+  if (s.stamp && !s.recorded) { s.recorded = true; addRecord(def, s.problem); }
+  saveWork();
+};
+$('btnRec').onclick = () => { renderRec(true); $('rec').hidden = false; $('rec').scrollTop = 0; };
+$('recClose').onclick = () => { $('rec').hidden = true; };
+
+/* fullscreen */
+const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function syncFs() {
+  const on = isFs();
+  $('fsLabel').textContent = on ? 'ぜんがめんを おわる' : 'ぜんがめん';
+  $('fsIcon').innerHTML = on ? '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>' : '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>';
+}
+// Fullscreen ends only from the button: if a swipe or the system closes it, the next touch puts it back.
+let wantFs = false;
+async function enterFs() {
+  const root = document.documentElement, req = root.requestFullscreen || root.webkitRequestFullscreen;
+  if (!req) throw new Error('unsupported');
+  await req.call(root, { navigationUI: 'hide' });
+}
+$('btnFs').onclick = async () => {
+  try {
+    if (isFs()) {
+      wantFs = false;
+      await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else {
+      await enterFs(); wantFs = true;
+    }
+  } catch { wantFs = false; toast('この がめんでは ぜんがめんに できませんでした'); }
+  setTimeout(syncFs, 300);
+};
+['pointerup', 'touchend'].forEach(t => document.addEventListener(t, e => {
+  if (!wantFs || isFs()) return;
+  if (e.target.closest && e.target.closest('#btnFs')) return;
+  enterFs().catch(() => {});
+}, true));
+document.addEventListener('fullscreenchange', syncFs);
+document.addEventListener('webkitfullscreenchange', syncFs);
+$('btnNext').onclick = () => {
+  const def = sheetDef(), s = sd(def);
+  data[def.id] = { problem: def.gen(s.problem), strokes: [], answer: false, stamp: false };
+  syncTools(); renderAll(); showStamp(false); saveWork();
+};
+
+/* ---------- start ---------- */
+new ResizeObserver(() => fit()).observe(stage);
+openSheet(); fit(); updateBadge();
+if (window.KP_APP) $('btnFs').hidden = true; // the app is already full screen
+else connectRec().catch(() => {});
+if (document.fonts) {
+  Promise.all([document.fonts.load('700 40px "Zen Maru Gothic"'), document.fonts.load('900 40px "Zen Maru Gothic"'), document.fonts.load('600 98px "Klee One"', 'あかさ')])
+    .catch(() => {}).then(() => renderBase());
+  document.fonts.ready.then(() => renderBase());
+}
+try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch {}
+})();
+</script>
+
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});</script></body></html>
