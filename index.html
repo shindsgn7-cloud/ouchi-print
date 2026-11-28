@@ -284,6 +284,7 @@ button:focus-visible { outline: 3px solid var(--kid); outline-offset: 2px; }
     </div>
     <p class="exp-lead" id="expLead"></p>
     <div class="exp-grid" id="expGrid"></div>
+    <p class="save-note">おはなしの こえ：VOICEVOX:四国めたん</p>
   </div>
 </div>
 <div class="toast" id="toast" hidden></div>
@@ -689,6 +690,11 @@ function clockPic(ctx, t, o = {}) {
 }
 const pulse = tt => (1 - Math.cos(tt * Math.PI * 6)) / 2;
 
+/* spoken words are written in kana so the voice reads every number the way a teacher would */
+const YOMI = ['ぜろ', 'いち', 'に', 'さん', 'よん', 'ご', 'ろく', 'なな', 'はち', 'きゅう', 'じゅう', 'じゅういち', 'じゅうに'];
+const KO = ['', 'いっこ', 'にこ', 'さんこ', 'よんこ', 'ごこ', 'ろっこ', 'ななこ', 'はっこ', 'きゅうこ', 'じゅっこ'];
+const JI = ['', 'いちじ', 'にじ', 'さんじ', 'よじ', 'ごじ', 'ろくじ', 'しちじ', 'はちじ', 'くじ', 'じゅうじ', 'じゅういちじ', 'じゅうにじ'];
+/* frames: {say, cap, draw(ctx, t)} play a line while t runs 0→1; {count: n, cap, drawK(ctx, k)} says "いち、に…" one clip per number */
 const EXPLAIN = {
   tasu(p) {
     return p.list.map((q, i) => {
@@ -696,12 +702,12 @@ const EXPLAIN = {
       return card(i + 1, `${q.a} ＋ ${q.b} ＝ `, q.ans, 120, fin,
         [[`${q.a}こ`, 'c1'], [' と '], [`${q.b}こ`, 'c2'], [' を あわせると、ぜんぶで '], [`${q.ans}こ`, 'c3'], [' だね。']],
         [
-          { say: `${q.a} たす ${q.b} は、いくつかな？`, cap: `${q.a} ＋ ${q.b} は いくつかな？`, draw: ctx => bigQ(ctx, 120) },
-          { say: `オレンジが ${q.a}個。`, cap: `オレンジが ${q.a}こ`, draw: (ctx, t) => dotRow(ctx, n, { col, pop: k => k < q.a ? appear(t, k, q.a) : 0 }) },
-          { say: `あおが ${q.b}個。`, cap: `あおが ${q.b}こ`, draw: (ctx, t) => dotRow(ctx, n, { col, split: q.a, pop: k => k < q.a ? 1 : appear(t, k - q.a, q.b) }) },
-          { say: 'あわせて、かぞえるよ。', cap: 'あわせて かぞえるよ', draw: ctx => dotRow(ctx, n, { col, split: q.a }) },
-          { say: nums(n), cap: nums(n), slow: true, draw: (ctx, t) => dotRow(ctx, n, { col, split: q.a, ...counting(t, n) }) },
-          { say: `ぜんぶで ${n}個。こたえは ${n}。`, cap: `こたえは ${n}`, draw: fin },
+          { say: `${YOMI[q.a]} たす ${YOMI[q.b]}は、いくつかな？`, cap: `${q.a} ＋ ${q.b} は いくつかな？`, draw: ctx => bigQ(ctx, 120) },
+          { say: `オレンジの まるが、${KO[q.a]} あるね。`, cap: `オレンジが ${q.a}こ`, draw: (ctx, t) => dotRow(ctx, n, { col, pop: k => k < q.a ? appear(t, k, q.a) : 0 }) },
+          { say: `あおい まるは、${KO[q.b]}。`, cap: `あおが ${q.b}こ`, draw: (ctx, t) => dotRow(ctx, n, { col, split: q.a, pop: k => k < q.a ? 1 : appear(t, k - q.a, q.b) }) },
+          { say: 'ぜんぶ あわせて、かぞえて みよう！', cap: 'あわせて かぞえよう', draw: ctx => dotRow(ctx, n, { col, split: q.a }) },
+          { count: n, cap: nums(n), drawK: (ctx, k) => dotRow(ctx, n, { col, split: q.a, ring: k, num: j => j <= k }) },
+          { say: `ぜんぶで ${KO[n]}。こたえは、${YOMI[n]}だね！`, cap: `こたえは ${n}`, draw: fin },
         ]);
     });
   },
@@ -712,12 +718,12 @@ const EXPLAIN = {
       return card(i + 1, `${q.a} － ${q.b} ＝ `, q.ans, 120, fin,
         [[`${q.a}こ`, 'c1'], [' から '], [`${q.b}こ`, 'c3'], [' とると（×の ぶん）、のこりは '], [`${q.ans}こ`, 'c1'], [' だね。']],
         [
-          { say: `${q.a} ひく ${q.b} は、いくつかな？`, cap: `${q.a} － ${q.b} は いくつかな？`, draw: ctx => bigQ(ctx, 120) },
-          { say: `${q.a}個 あるよ。`, cap: `${q.a}こ あるよ`, draw: (ctx, t) => dotRow(ctx, n, { col, pop: k => appear(t, k, n) }) },
-          { say: `ここから ${q.b}個 とるよ。`, cap: `${q.b}こ とるよ`, draw: (ctx, t) => dotRow(ctx, n, { col, cross: k => k >= q.ans ? appear(t, k - q.ans, q.b) : 0 }) },
-          { say: 'のこりを、かぞえるよ。', cap: 'のこりを かぞえるよ', draw: ctx => dotRow(ctx, n, { col, cross }) },
-          { say: nums(q.ans), cap: nums(q.ans), slow: true, draw: (ctx, t) => dotRow(ctx, n, { col, cross, ...counting(t, q.ans) }) },
-          { say: `のこりは ${q.ans}個。こたえは ${q.ans}。`, cap: `こたえは ${q.ans}`, draw: fin },
+          { say: `${YOMI[q.a]} ひく ${YOMI[q.b]}は、いくつかな？`, cap: `${q.a} － ${q.b} は いくつかな？`, draw: ctx => bigQ(ctx, 120) },
+          { say: `まるが、${KO[q.a]} あるよ。`, cap: `${q.a}こ あるよ`, draw: (ctx, t) => dotRow(ctx, n, { col, pop: k => appear(t, k, n) }) },
+          { say: `ここから、${KO[q.b]} とって みよう。`, cap: `${q.b}こ とるよ`, draw: (ctx, t) => dotRow(ctx, n, { col, cross: k => k >= q.ans ? appear(t, k - q.ans, q.b) : 0 }) },
+          { say: 'のこりは いくつかな？ かぞえて みよう。', cap: 'のこりを かぞえよう', draw: ctx => dotRow(ctx, n, { col, cross }) },
+          { count: q.ans, cap: nums(q.ans), drawK: (ctx, k) => dotRow(ctx, n, { col, cross, ring: k, num: j => j <= k && j < q.ans }) },
+          { say: `のこりは ${KO[q.ans]}。こたえは、${YOMI[q.ans]}だね！`, cap: `こたえは ${q.ans}`, draw: fin },
         ]);
     });
   },
@@ -726,11 +732,11 @@ const EXPLAIN = {
       const n = row.n, I = (ctx, o) => iconRow(ctx, n, row.icon, 38, 14, o), fin = ctx => I(ctx, { group: n > 5, num: () => true });
       const frames = [
         { say: 'いくつ あるかな？', cap: 'いくつ あるかな？', draw: (ctx, t) => I(ctx, { pop: k => appear(t, k, n) }) },
-        { say: 'ゆびで さして、かぞえるよ。', cap: 'ゆびで さして かぞえるよ', draw: ctx => I(ctx, {}) },
-        { say: nums(n), cap: nums(n), slow: true, draw: (ctx, t) => I(ctx, counting(t, n)) },
+        { say: 'ゆびで さしながら、ひとつずつ かぞえて みよう。', cap: 'ゆびで さして かぞえよう', draw: ctx => I(ctx, {}) },
+        { count: n, cap: nums(n), drawK: (ctx, k) => I(ctx, { ring: k, num: j => j <= k }) },
       ];
-      if (n > 5) frames.push({ say: `5個の まとまりと、あと ${n - 5}個で、${n}個。`, cap: `5こ と ${n - 5}こ で ${n}こ`, draw: ctx => I(ctx, { group: true, num: () => true }) });
-      frames.push({ say: `こたえは ${n}個。`, cap: `こたえは ${n}こ`, draw: fin });
+      if (n > 5) frames.push({ say: `ごこの まとまりと、あと ${KO[n - 5]}で、${KO[n]}だね。`, cap: `5こ と ${n - 5}こ で ${n}こ`, draw: ctx => I(ctx, { group: true, num: () => true }) });
+      frames.push({ say: `こたえは、${KO[n]}！`, cap: `こたえは ${n}こ`, draw: fin });
       return card(i + 1, '', `${n}こ`, 120, fin, n > 5
         ? [['ひとつずつ ゆびで さして かぞえよう。'], ['5こ', 'c2'], [' の まとまりと あと '], [`${n - 5}こ`, 'c1'], [' で、'], [`${n}こ`, 'c3'], [' だね。']]
         : [['ひとつずつ ゆびで さして 「1、2…」と かぞえると '], [`${n}こ`, 'c3'], [' だね。']], frames);
@@ -743,52 +749,112 @@ const EXPLAIN = {
         [[nums(n) + '。'], ['ぜんぶで '], [`${n}こ`, 'c3'], [' だから、'], [`${n}`, 'c3'], [' に ○ だね。']],
         [
           { say: 'いくつ あるかな？', cap: 'いくつ あるかな？', draw: (ctx, t) => I(ctx, { pop: k => appear(t, k, n) }) },
-          { say: 'いっしょに、かぞえよう。', cap: 'いっしょに かぞえよう', draw: ctx => I(ctx, {}) },
-          { say: nums(n), cap: nums(n), slow: true, draw: (ctx, t) => I(ctx, counting(t, n)) },
-          { say: `ぜんぶで ${n}個。だから、${n}に まるを つけよう。`, cap: `${n} に ○ を つけよう`, draw: fin },
+          { say: 'いっしょに かぞえて みよう。', cap: 'いっしょに かぞえよう', draw: ctx => I(ctx, {}) },
+          { count: n, cap: nums(n), drawK: (ctx, k) => I(ctx, { ring: k, num: j => j <= k }) },
+          { say: `ぜんぶで ${KO[n]}。だから、${YOMI[n]}に まるを つけようね。`, cap: `${n} に ○ を つけよう`, draw: fin },
         ]);
     });
   },
   tokei(p) {
     return p.list.map((t, i) => {
-      const next = t.h % 12 + 1, half = t.m === 30, ansSay = half ? `${t.h}時30分` : `${t.h}時`;
+      const next = t.h % 12 + 1, half = t.m === 30;
       const fin = ctx => clockPic(ctx, t, { hourHot: true, minHot: true });
       return card(i + 1, '', half ? `${t.h}じ 30ぷん` : `${t.h}じ`, 170, fin, half
         ? [['みじかい はり', 'c3'], [` は ${t.h} と ${next} の あいだ。まだ ${next} に なって いないから `], [`${t.h}じ`, 'c3'], ['。'], ['ながい はり', 'c2'], [' は 6 を さして いるから '], ['30ぷん', 'c2'], ['。']]
         : [['みじかい はり', 'c3'], [` が ${t.h} を さして いるから `], [`${t.h}じ`, 'c3'], ['。'], ['ながい はり', 'c2'], [' が 12 の ときは 「ちょうど」（0ふん）だよ。']],
         [
-          { say: 'とけいを よもう。あかい みじかい はりと、あおい ながい はりが あるよ。', cap: 'あかい みじかい はりと あおい ながい はり', draw: (ctx, tt) => clockPic(ctx, t, { sweep: tt }) },
+          { say: 'とけいを よんで みよう。あかい みじかい はりと、あおい ながい はりが あるね。', cap: 'あかい みじかい はりと あおい ながい はり', draw: (ctx, tt) => clockPic(ctx, t, { sweep: tt }) },
           half
-            ? { say: `みじかい はりは、${t.h}と${next}の あいだ。まだ ${next}に なっていないから、${t.h}時。`, cap: `みじかい はりは ${t.h}と${next}の あいだ → ${t.h}じ`, draw: (ctx, tt) => clockPic(ctx, t, { hourHot: true, pulseH: pulse(tt) }) }
-            : { say: `みじかい はりは、${t.h}を さしているから、${t.h}時。`, cap: `みじかい はりは ${t.h} → ${t.h}じ`, draw: (ctx, tt) => clockPic(ctx, t, { hourHot: true, pulseH: pulse(tt) }) },
+            ? { say: `みじかい はりは、${YOMI[t.h]}と ${YOMI[next]}の あいだに あるね。まだ ${YOMI[next]}に なって いないから、${JI[t.h]}。`, cap: `みじかい はりは ${t.h}と${next}の あいだ → ${t.h}じ`, draw: (ctx, tt) => clockPic(ctx, t, { hourHot: true, pulseH: pulse(tt) }) }
+            : { say: `みじかい はりは、${YOMI[t.h]}を さして いるね。だから、${JI[t.h]}。`, cap: `みじかい はりは ${t.h} → ${t.h}じ`, draw: (ctx, tt) => clockPic(ctx, t, { hourHot: true, pulseH: pulse(tt) }) },
           half
-            ? { say: 'ながい はりは、6を さしているから、30分。', cap: 'ながい はりは 6 → 30ぷん', draw: (ctx, tt) => clockPic(ctx, t, { hourHot: true, minHot: true, pulseM: pulse(tt) }) }
-            : { say: 'ながい はりが 12の ときは、ちょうど。', cap: 'ながい はりが 12 → ちょうど', draw: (ctx, tt) => clockPic(ctx, t, { hourHot: true, minHot: true, pulseM: pulse(tt) }) },
-          { say: `こたえは、${ansSay}。`, cap: `こたえは ${half ? `${t.h}じ 30ぷん` : `${t.h}じ`}`, draw: fin },
+            ? { say: 'ながい はりは、ろくを さして いるね。だから、さんじゅっぷん。', cap: 'ながい はりは 6 → 30ぷん', draw: (ctx, tt) => clockPic(ctx, t, { hourHot: true, minHot: true, pulseM: pulse(tt) }) }
+            : { say: 'ながい はりが じゅうにの ときは、「ちょうど」だよ。', cap: 'ながい はりが 12 → ちょうど', draw: (ctx, tt) => clockPic(ctx, t, { hourHot: true, minHot: true, pulseM: pulse(tt) }) },
+          { say: `こたえは、${JI[t.h]}${half ? ' さんじゅっぷん' : ''}だね！`, cap: `こたえは ${half ? `${t.h}じ 30ぷん` : `${t.h}じ`}`, draw: fin },
         ]);
     });
   },
 };
+/* every line the explanations can ever say (used to record the voice clips) */
+window.KPAllSays = () => {
+  const ps = { tasu: [], hiku: [], kazu6: [], kazu3: [], tokei: [] };
+  for (let a = 1; a <= 9; a++) for (let b = 1; b <= 10 - a; b++) ps.tasu.push({ a, b, ans: a + b });
+  for (let a = 2; a <= 10; a++) for (let b = 1; b < a; b++) ps.hiku.push({ a, b, ans: a - b });
+  const set = new Set(YOMI.slice(1, 11).map(String));
+  const add = cards => cards.forEach(c => c.frames.forEach(f => { if (f.say) set.add(f.say); }));
+  add(EXPLAIN.tasu({ list: ps.tasu })); add(EXPLAIN.hiku({ list: ps.hiku }));
+  add(EXPLAIN.kazu6({ rows: [...Array(10)].map((_, k) => ({ n: k + 1, icon: 'apple' })) }));
+  add(EXPLAIN.kazu3({ rows: [...Array(5)].map((_, k) => ({ n: k + 1, icon: 'apple', choices: [k + 1] })) }));
+  const tl = []; for (let h = 1; h <= 12; h++) tl.push({ h, m: 0 }, { h, m: 30 });
+  add(EXPLAIN.tokei({ list: tl }));
+  return [...set];
+};
 
-/* ---------- voice: Android app → its TextToSpeech bridge; browsers / iPad → speechSynthesis; else captions only ---------- */
+/* ---------- voice: recorded clips (VOICEVOX:四国めたん) in voice.js; device speech only as a fallback ---------- */
+const VOICE = (() => {
+  let ctx = null, buf = null, map = null, loading = null, src = null;
+  function audioCtx() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} // iPad: play even with the silent switch on
+      ctx = new AC();
+    }
+    return ctx;
+  }
+  function load() {
+    if (loading) return loading;
+    loading = new Promise(res => {
+      const go = async () => {
+        try {
+          const v = window.KP_VOICE; if (!v || !audioCtx()) return res(false);
+          const bin = atob(v.audio), bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          buf = await new Promise((ok, ng) => { const pr = ctx.decodeAudioData(bytes.buffer, ok, ng); if (pr && pr.catch) pr.catch(ng); });
+          map = v.map; res(true);
+        } catch { res(false); }
+      };
+      if (window.KP_VOICE) return go();
+      const s = document.createElement('script'); s.src = 'voice.js'; s.async = true;
+      s.onload = go; s.onerror = () => res(false); document.head.appendChild(s);
+    });
+    return loading;
+  }
+  return {
+    load,
+    unlock() { const c = audioCtx(); if (c && c.state !== 'running') try { c.resume(); } catch {} }, // must run inside the tap
+    has: t => !!(map && buf && map[t]),
+    play(t) {
+      return new Promise(res => {
+        const [off, dur] = map[t]; let done = false; const fin = () => { if (!done) { done = true; res(); } };
+        try {
+          const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+          s.onended = fin; s.start(0, off, dur); src = s;
+          setTimeout(fin, dur * 1000 + 800);
+        } catch { fin(); }
+      });
+    },
+    stop() { if (src) { try { src.stop(); } catch {} src = null; } },
+  };
+})();
 const TTS = (() => {
   const bridge = window.KPTTS, ss = window.speechSynthesis;
   let jaVoice = null;
-  const pickVoice = () => { try { const vs = ss.getVoices(); jaVoice = vs.find(v => /^ja/i.test(v.lang)) || null; } catch {} };
+  const pickVoice = () => { try { const vs = ss.getVoices().filter(v => /^ja/i.test(v.lang)); jaVoice = vs.find(v => /enhanced|premium|拡張|O-ren|Otoya/i.test(v.name)) || vs[0] || null; } catch {} };
   if (ss) { pickVoice(); try { ss.addEventListener('voiceschanged', pickVoice); } catch {} }
   const cbs = {}; let seq = 0;
   window.KPTTSDone = id => { const f = cbs[id]; delete cbs[id]; if (f) f(); };
   return {
     speak(textToSay) {
+      if (VOICE.has(textToSay)) return VOICE.play(textToSay);
       return new Promise(res => {
         let done = false; const fin = () => { if (!done) { done = true; res(); } };
         const est = 600 + textToSay.length * 170;
-        setTimeout(fin, est * 2.5 + 1500); // never hang if the engine forgets to say it's done
+        setTimeout(fin, est * 2.5 + 1500);
         if (bridge) { const id = 'u' + (++seq); cbs[id] = fin; try { bridge.speak(textToSay, id); } catch { setTimeout(fin, est); } return; }
         if (ss) {
           try {
             const u = new SpeechSynthesisUtterance(textToSay); u.lang = 'ja-JP'; if (jaVoice) u.voice = jaVoice;
-            u.rate = 0.9; u.pitch = 1.1; u.onend = fin; u.onerror = fin; ss.speak(u);
+            u.rate = 1; u.onend = fin; u.onerror = fin; ss.speak(u);
           } catch { setTimeout(fin, est); }
           return;
         }
@@ -796,6 +862,7 @@ const TTS = (() => {
       });
     },
     stop() {
+      VOICE.stop();
       if (bridge) try { bridge.stop(); } catch {}
       if (ss) try { ss.cancel(); } catch {}
       for (const k in cbs) { const f = cbs[k]; delete cbs[k]; f(); }
@@ -834,27 +901,38 @@ async function playCard(c, box, tok) {
   playing = { box, c }; setPlayingUI(box, true);
   try { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch {}
   const cv = box.querySelector('canvas'), cap = box.querySelector('.exp-cap');
+  await VOICE.load();
   for (const f of c.frames) {
     if (tok !== playTok) return false;
     cap.textContent = f.cap;
-    const ms = Math.max(1100, 300 + f.say.length * (f.slow ? 230 : 150));
-    const spoken = TTS.speak(f.say); // first call stays inside the tap, so iPad lets it talk
-    await Promise.all([animate(cv, c.h, f.draw, ms, tok), spoken]);
+    if (f.count) {
+      for (let k = 0; k < f.count; k++) {
+        if (tok !== playTok) return false;
+        paint(cv, c.h, ctx => f.drawK(ctx, k), 1);
+        await Promise.all([TTS.speak(YOMI[k + 1]), sleep(VOICE.has(YOMI[k + 1]) ? 380 : 650)]);
+      }
+      await sleep(250);
+      continue;
+    }
+    const ms = VOICE.has(f.say) ? Math.max(900, VOICE_DUR(f.say) * 1000) : Math.max(1100, 300 + f.say.length * 150);
+    await Promise.all([animate(cv, c.h, f.draw, ms, tok), TTS.speak(f.say)]);
     if (tok !== playTok) return false;
     await sleep(350);
   }
   paint(cv, c.h, c.draw, 1); setPlayingUI(box, false); playing = null;
   return true;
 }
+const VOICE_DUR = t => { const v = window.KP_VOICE; return v && v.map[t] ? v.map[t][1] : 1.5; };
 let expCards = [];
 function playOne(i) {
   const was = playing && playing.box === expCards[i].box;
   stopPlay(); if (was) return;
+  VOICE.unlock();
   playCard(expCards[i].c, expCards[i].box, playTok);
 }
 async function playAll() {
   if (playing) { stopPlay(); return; }
-  stopPlay(); const tok = playTok; $('expAll').textContent = '■ とめる';
+  stopPlay(); VOICE.unlock(); const tok = playTok; $('expAll').textContent = '■ とめる';
   for (const { c, box } of expCards) { if (!(await playCard(c, box, tok))) return; await sleep(500); }
   if (tok === playTok) $('expAll').textContent = '▶ じゅんばんに みる';
 }
@@ -883,6 +961,7 @@ function openExp() {
   expCards = f(sd(def).problem).map((c, i) => ({ c, box: cardEl(c, i) }));
   expCards.forEach(({ box }) => g.append(box));
   $('exp').hidden = false; $('exp').scrollTop = 0;
+  VOICE.load();
 }
 
 /* ---------- state ---------- */
