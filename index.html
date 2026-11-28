@@ -121,6 +121,8 @@ body[data-kid="3"] { --kid: var(--kid3); }
 .tool.warn { background: #ffe1e1; color: var(--red); }
 .tool.next { background: var(--kid); color: #fff; font-size: .95rem; }
 .tool.maru { color: var(--red); }
+.tool.tensaku { background: #ffe9a8; color: #b4441a; }
+.tool:disabled { opacity: .55; }
 button:focus-visible { outline: 3px solid var(--kid); outline-offset: 2px; }
 
 /* bar right buttons */
@@ -245,9 +247,11 @@ button:focus-visible { outline: 3px solid var(--kid); outline-offset: 2px; }
         <svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>こたえ</button>
       <button class="tool" id="btnExp">
         <svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/></svg>かいせつ</button>
+      <button class="tool tensaku" id="btnTensaku">
+        <svg viewBox="0 0 24 24"><path d="M4 13l5 5L20 6"/></svg>てんさく</button>
       <button class="tool maru" id="btnMaru">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12m-2 0a2 2 0 104 0a4 4 0 10-8 0"/></svg>はなまる</button>
-      <button class="tool next full" id="btnNext">
+      <button class="tool next" id="btnNext">
         <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>つぎ</button>
     </div>
   </div>
@@ -787,6 +791,7 @@ window.KPAllSays = () => {
   add(EXPLAIN.kazu3({ rows: [...Array(5)].map((_, k) => ({ n: k + 1, icon: 'apple', choices: [k + 1] })) }));
   const tl = []; for (let h = 1; h <= 12; h++) tl.push({ h, m: 0 }, { h, m: 30 });
   add(EXPLAIN.tokei({ list: tl }));
+  [SAY_ALL, SAY_SOME, SAY_EMPTY].forEach(t => set.add(t));
   return [...set];
 };
 
@@ -820,7 +825,7 @@ const VOICE = (() => {
     return loading;
   }
   return {
-    load,
+    load, ctx: audioCtx,
     unlock() { const c = audioCtx(); if (c && c.state !== 'running') try { c.resume(); } catch {} }, // must run inside the tap
     has: t => !!(map && buf && map[t]),
     play(t) {
@@ -938,6 +943,255 @@ async function playAll() {
 }
 window.KPStopExp = stopPlay;
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopPlay(); });
+
+/* ---------- てんさく (grading): read the handwriting, then ○ / × one by one with sounds ---------- */
+const DIGITS = (() => {
+  let net = null, loading = null;
+  function load() {
+    if (loading) return loading;
+    loading = new Promise(res => {
+      const go = () => {
+        try {
+          const m = window.KP_DIGITS, bin = atob(m.data), q = new Int8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) q[i] = (bin.charCodeAt(i) << 24) >> 24;
+          net = {}; let off = 0;
+          m.order.forEach((k, i) => {
+            const n = m.shapes[i].reduce((a, b) => a * b, 1), a = new Float32Array(n), s = m.scales[i];
+            for (let j = 0; j < n; j++) a[j] = q[off + j] * s;
+            net[k] = a; off += n;
+          });
+          res(true);
+        } catch { net = null; res(false); }
+      };
+      if (window.KP_DIGITS) return go();
+      const sc = document.createElement('script'); sc.src = 'digits.js'; sc.async = true;
+      sc.onload = go; sc.onerror = () => res(false); document.head.appendChild(sc);
+    });
+    return loading;
+  }
+  // 3×3 same-padding conv + relu, then 2×2 max-pool. w: [O][C*9] (index c*9 + i*3 + j)
+  function convPool(x, C, H, Wd, w, b, O) {
+    const out = new Float32Array(O * (H / 2) * (Wd / 2));
+    const z = new Float32Array(H * Wd);
+    for (let o = 0; o < O; o++) {
+      z.fill(b[o]);
+      for (let c = 0; c < C; c++) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+        const wv = w[o * C * 9 + c * 9 + i * 3 + j]; if (!wv) continue;
+        for (let y = 0; y < H; y++) {
+          const sy = y + i - 1; if (sy < 0 || sy >= H) continue;
+          const row = c * H * Wd + sy * Wd;
+          for (let xx = 0; xx < Wd; xx++) { const sx = xx + j - 1; if (sx >= 0 && sx < Wd) z[y * Wd + xx] += wv * x[row + sx]; }
+        }
+      }
+      const H2 = H / 2, W2 = Wd / 2;
+      for (let y = 0; y < H2; y++) for (let xx = 0; xx < W2; xx++) {
+        const a = z[2 * y * Wd + 2 * xx], bb = z[2 * y * Wd + 2 * xx + 1], c2 = z[(2 * y + 1) * Wd + 2 * xx], d = z[(2 * y + 1) * Wd + 2 * xx + 1];
+        out[o * H2 * W2 + y * W2 + xx] = Math.max(0, a, bb, c2, d);
+      }
+    }
+    return out;
+  }
+  function classify(img) { // img: Float32Array(784) → probabilities for 0..9
+    const p1 = convPool(img, 1, 28, 28, net.w1, net.b1, 16);
+    const f = convPool(p1, 16, 14, 14, net.w2, net.b2, 32);
+    const h = new Float32Array(64);
+    for (let j = 0; j < 64; j++) h[j] = net.b3[j];
+    for (let i = 0; i < 1568; i++) { const v = f[i]; if (!v) continue; for (let j = 0; j < 64; j++) h[j] += v * net.w3[i * 64 + j]; }
+    const z = new Float32Array(10);
+    for (let k = 0; k < 10; k++) { let s = net.b4[k]; for (let j = 0; j < 64; j++) s += Math.max(0, h[j]) * net.w4[j * 10 + k]; z[k] = s; }
+    const mx = Math.max(...z); let sum = 0; const pr = [...z].map(v => { const e = Math.exp(v - mx); sum += e; return e; });
+    return pr.map(v => v / sum);
+  }
+  return { load, classify, ready: () => !!net };
+})();
+
+/* strokes → separate digits inside one answer box, each turned into a 28×28 MNIST-style picture */
+const strokeIn = (st, r) => { const p = st.pts; let n = 0; for (let i = 0; i < p.length; i += 2) if (p[i] >= r.x0 && p[i] <= r.x1 && p[i + 1] >= r.y0 && p[i + 1] <= r.y1) n++; return n * 2 >= p.length * 0.5; };
+function readDigits(strokes, r) {
+  const W0 = Math.ceil(r.x1 - r.x0), H0 = Math.ceil(r.y1 - r.y0);
+  const cv = document.createElement('canvas'); cv.width = W0; cv.height = H0;
+  const x = cv.getContext('2d'); x.translate(-r.x0, -r.y0);
+  let any = false;
+  strokes.forEach(st => {
+    if (!st.erase && !strokeIn(st, r)) return;
+    if (!st.erase) any = true;
+    drawStroke(x, { ...st, size: st.erase ? st.size : 7, color: '#000' });
+  });
+  if (!any) return [];
+  const a = x.getImageData(0, 0, W0, H0).data, on = new Uint8Array(W0 * H0);
+  for (let i = 0; i < on.length; i++) on[i] = a[i * 4 + 3] > 80 ? 1 : 0;
+  // connected parts (8-neighbour)
+  const lab = new Int32Array(W0 * H0), comps = [];
+  for (let i = 0; i < on.length; i++) {
+    if (!on[i] || lab[i]) continue;
+    const c = { id: comps.length + 1, n: 0, x0: 1e9, x1: -1, y0: 1e9, y1: -1 }, st = [i]; lab[i] = c.id;
+    while (st.length) {
+      const k = st.pop(), px = k % W0, py = (k / W0) | 0; c.n++;
+      c.x0 = Math.min(c.x0, px); c.x1 = Math.max(c.x1, px); c.y0 = Math.min(c.y0, py); c.y1 = Math.max(c.y1, py);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = px + dx, ny = py + dy; if (nx < 0 || ny < 0 || nx >= W0 || ny >= H0) continue;
+        const q = ny * W0 + nx; if (on[q] && !lab[q]) { lab[q] = c.id; st.push(q); }
+      }
+    }
+    comps.push(c);
+  }
+  // drop specks, then merge parts that sit over each other (like the two strokes of a 4 or 5)
+  let segs = comps.filter(c => c.n >= 30 && Math.max(c.x1 - c.x0, c.y1 - c.y0) >= 10).map(c => ({ ids: [c.id], ...c }));
+  segs.sort((p, q) => p.x0 - q.x0);
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < segs.length && !merged; i++) for (let j = i + 1; j < segs.length && !merged; j++) {
+      const p = segs[i], q = segs[j], ov = Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0);
+      if (ov > 0.35 * Math.min(p.x1 - p.x0 + 1, q.x1 - q.x0 + 1) || ov > 0.6 * Math.min(p.x1 - p.x0 + 1, q.x1 - q.x0 + 1) - 4) {
+        segs[i] = { ids: [...p.ids, ...q.ids], n: p.n + q.n, x0: Math.min(p.x0, q.x0), x1: Math.max(p.x1, q.x1), y0: Math.min(p.y0, q.y0), y1: Math.max(p.y1, q.y1) };
+        segs.splice(j, 1); merged = true;
+      }
+    }
+  }
+  segs.sort((p, q) => p.x0 - q.x0);
+  return segs.map(sg => {
+    const w = sg.x1 - sg.x0 + 1, h = sg.y1 - sg.y0 + 1, crop = document.createElement('canvas');
+    crop.width = w; crop.height = h; const cx = crop.getContext('2d'), im = cx.createImageData(w, h);
+    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+      const k = (sg.y0 + yy) * W0 + sg.x0 + xx;
+      if (sg.ids.includes(lab[k])) im.data[(yy * w + xx) * 4 + 3] = a[k * 4 + 3];
+    }
+    cx.putImageData(im, 0, 0);
+    const s = 20 / Math.max(w, h), dw = w * s, dh = h * s;
+    const t = document.createElement('canvas'); t.width = t.height = 28; const tx = t.getContext('2d');
+    const put = (ox, oy) => { tx.clearRect(0, 0, 28, 28); tx.drawImage(crop, ox, oy, dw, dh); return tx.getImageData(0, 0, 28, 28).data; };
+    let d = put((28 - dw) / 2, (28 - dh) / 2), mx = 0, my = 0, m = 0;
+    for (let i = 0; i < 784; i++) { const v = d[i * 4 + 3]; m += v; mx += v * (i % 28); my += v * ((i / 28) | 0); }
+    if (m) d = put((28 - dw) / 2 + 13.5 - mx / m, (28 - dh) / 2 + 13.5 - my / m);
+    const img = new Float32Array(784); for (let i = 0; i < 784; i++) img[i] = d[i * 4 + 3] / 255;
+    return DIGITS.classify(img);
+  });
+}
+/* one box → 'ok' | 'ng' | 'empty'. A kid's digit counts when it is the top guess or a fair guess (≥ 25%) */
+function judgeBox(strokes, r, accept) {
+  const segs = readDigits(strokes, r);
+  if (!segs.length) return { res: 'empty', read: '' };
+  const read = segs.map(pr => pr.indexOf(Math.max(...pr))).join('');
+  const ok = accept.some(e => e.length === segs.length && [...e].every((ch, k) => { const pr = segs[k], dgt = +ch; return pr[dgt] >= 0.25 || pr.indexOf(Math.max(...pr)) === dgt; }));
+  return { res: ok ? 'ok' : 'ng', read };
+}
+/* which printed choice did the child put a ○ around? (winding of each stroke around the choice) */
+function circledChoice(strokes, region, pts) {
+  let best = -1, bestW = 0;
+  strokes.forEach(st => {
+    if (st.erase || !strokeIn(st, region)) return;
+    const p = st.pts; if (p.length < 12) return;
+    pts.forEach(([cx, cy], j) => {
+      let wsum = 0;
+      for (let i = 2; i < p.length; i += 2) {
+        let d = Math.atan2(p[i + 1] - cy, p[i] - cx) - Math.atan2(p[i - 1] - cy, p[i - 2] - cx);
+        if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; wsum += d;
+      }
+      const wv = Math.abs(wsum);
+      if (wv > Math.PI * 1.4 && wv > bestW) { bestW = wv; best = j; }
+    });
+  });
+  return best;
+}
+const GRADE = {
+  tasu: p => p.list.map((q, i) => { const [bx, y] = p.boxes[i]; return { mark: { x: bx + 56, y, rx: 64, ry: 58 }, boxes: [{ r: { x0: bx - 22, y0: y - 68, x1: bx + 140, y1: y + 68 }, accept: [String(q.ans)] }] }; }),
+  kazu6: p => p.rows.map((row, i) => { const y = 168 + i * 135; return { mark: { x: 846, y, rx: 64, ry: 58 }, boxes: [{ r: { x0: 760, y0: y - 66, x1: 950, y1: y + 66 }, accept: [String(row.n)] }] }; }),
+  tokei: p => p.list.map((t, i) => {
+    const [cx, cy] = SHEETS['6'].find(s => s.id === 'tokei').pos(i), y = cy + 128, x = cx - 128;
+    return { mark: { x: cx, y: y - 4, rx: 150, ry: 54 }, boxes: [
+      { r: { x0: x - 16, y0: y - 50, x1: x + 98, y1: y + 50 }, accept: [String(t.h)] },
+      { r: { x0: x + 104, y0: y - 50, x1: x + 236, y1: y + 50 }, accept: t.m ? ['30'] : ['0', '00'] }] };
+  }),
+  kazu3: p => p.rows.map((row, i) => {
+    const y = 230 + i * 160;
+    return { mark: { x: 790, y: y + 2, rx: 200, ry: 70 }, circle: { r: { x0: 600, y0: y - 80, x1: 980, y1: y + 80 }, pts: row.choices.map((c, j) => [680 + j * 110, y + 4]), want: row.choices.indexOf(row.n) } };
+  }),
+};
+GRADE.hiku = GRADE.tasu;
+function judgeItem(it, strokes) {
+  if (it.circle) { const j = circledChoice(strokes, it.circle.r, it.circle.pts); return { res: j < 0 ? 'empty' : j === it.circle.want ? 'ok' : 'ng', read: String(j) }; }
+  const rs = it.boxes.map(b => judgeBox(strokes, b.r, b.accept));
+  const res = rs.some(r => r.res === 'ng') ? 'ng' : rs.some(r => r.res === 'empty') ? 'empty' : 'ok';
+  return { res, read: rs.map(r => r.read).join('/') };
+}
+
+/* marks: red ○ drawn round, blue × in two strokes, orange ？ for an empty answer; m.t animates 0→1 */
+function drawMark(ctx, m) {
+  const t = m.t == null ? 1 : m.t;
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (m.res === 'ok') {
+    ctx.strokeStyle = 'rgba(229,72,77,.9)'; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.ellipse(m.x, m.y, m.rx, m.ry, -0.08, -Math.PI * .6, -Math.PI * .6 + Math.PI * 2.08 * easeOut(t)); ctx.stroke();
+  } else if (m.res === 'ng') {
+    const s = Math.min(m.rx, m.ry) * .62; ctx.strokeStyle = 'rgba(47,111,214,.9)'; ctx.lineWidth = 10;
+    const a = clamp(t * 2, 0, 1), b = clamp(t * 2 - 1, 0, 1);
+    ctx.beginPath(); ctx.moveTo(m.x - s, m.y - s); ctx.lineTo(m.x - s + 2 * s * a, m.y - s + 2 * s * a); ctx.stroke();
+    if (b > 0) { ctx.beginPath(); ctx.moveTo(m.x + s, m.y - s); ctx.lineTo(m.x + s - 2 * s * b, m.y - s + 2 * s * b); ctx.stroke(); }
+  } else {
+    ctx.globalAlpha = t; text(ctx, '？', m.x + m.rx * .55, m.y - m.ry * .35, 48, '#f28a2e', 'center', UI, 900);
+  }
+  ctx.restore();
+}
+
+/* sounds made on the fly (no files): ピンポン, ブブー, a little fanfare */
+const SFX = (() => {
+  const tone = (c, f, t0, dur, type = 'sine', vol = .22, f2) => {
+    const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t0);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+  };
+  const go = fn => { const c = VOICE.ctx(); if (!c) return; try { fn(c, c.currentTime + 0.02); } catch {} };
+  return {
+    ok: () => go((c, t) => { tone(c, 1319, t, .32); tone(c, 1047, t + .15, .55); }),
+    ng: () => go((c, t) => { tone(c, 220, t, .2, 'square', .06, 200); tone(c, 220, t + .24, .42, 'square', .06, 180); }),
+    empty: () => go((c, t) => tone(c, 520, t, .18, 'triangle', .12, 700)),
+    fanfare: () => go((c, t) => { [523, 659, 784, 1047].forEach((f, i) => tone(c, f, t + i * .13, i === 3 ? .9 : .22, 'triangle', .18)); tone(c, 1319, t + .52, .9, 'sine', .08); }),
+  };
+})();
+
+const SAY_ALL = 'ぜんぶ せいかい！ すごいね！';
+const SAY_SOME = 'よく がんばったね！ ばつの ところを、もう いちど やって みよう。';
+const SAY_EMPTY = 'まだ かいて いない ところが あるよ。';
+let grading = false;
+function animateMark(m) {
+  return new Promise(res => {
+    const t0 = performance.now(), ms = m.res === 'ng' ? 420 : 460;
+    const step = now => { m.t = clamp((now - t0) / ms, 0, 1); renderTop(); if (m.t < 1) requestAnimationFrame(step); else { delete m.t; res(); } };
+    requestAnimationFrame(step);
+  });
+}
+async function tensaku() {
+  const def = sheetDef(), g = GRADE[def.id];
+  if (!g || grading) return;
+  VOICE.unlock();
+  const s = sd(def);
+  if (!s.strokes.some(st => !st.erase)) { toast('こたえを かいてから おしてね'); return; }
+  grading = true; $('btnTensaku').disabled = true;
+  try {
+    const [ok] = await Promise.all([DIGITS.load(), VOICE.load()]);
+    if (!ok) { toast('いまは てんさく できませんでした'); return; }
+    if (s.answer) { s.answer = false; syncTools(); }
+    const items = g(s.problem), results = items.map(it => judgeItem(it, s.strokes));
+    s.marks = []; renderTop();
+    for (let i = 0; i < items.length; i++) {
+      if (sd(def) !== s || sheetDef() !== def) return; // switched sheets meanwhile
+      const m = { ...items[i].mark, res: results[i].res, read: results[i].read, t: 0 };
+      s.marks.push(m); SFX[m.res](); await animateMark(m); await sleep(m.res === 'ok' ? 260 : 380);
+    }
+    const nOk = results.filter(r => r.res === 'ok').length, nEmpty = results.filter(r => r.res === 'empty').length;
+    if (nOk === items.length) {
+      SFX.fanfare(); await sleep(500); TTS.speak(SAY_ALL);
+      if (!s.stamp) { s.stamp = true; showStamp(true); if (!s.recorded) { s.recorded = true; addRecord(def, s.problem); } }
+      else toast('ぜんぶ せいかい！ すごい！');
+    } else if (nEmpty) { toast(`まだ かいていない ところが あるよ（${items.length}もん ちゅう ${nOk}もん せいかい）`); TTS.speak(SAY_EMPTY); }
+    else { toast(`${items.length}もん ちゅう ${nOk}もん せいかい！ ×を なおして もういちど`); TTS.speak(SAY_SOME); }
+  } finally {
+    grading = false; $('btnTensaku').disabled = false; saveWork();
+  }
+}
+window.KPProblem = () => sd().problem; // for testing
+window.KPReadAll = () => { const def = sheetDef(), g = GRADE[def.id]; return g ? g(sd(def).problem).map(it => judgeItem(it, sd(def).strokes)) : null; }; // for testing
 
 function cardEl(c, i) {
   const box = el('div', 'exp-card');
@@ -1148,7 +1402,7 @@ SIZES.forEach((s, i) => {
   const b = document.createElement('button'); b.className = 'tool'; b.id = 'sz' + i;
   b.setAttribute('aria-label', ['ほそい', 'ふつう', 'ふとい'][i]);
   b.innerHTML = `<i style="width:${6 + i * 7}px;height:${6 + i * 7}px"></i>`;
-  b.onclick = () => { tool.size = s; syncTools(); };
+  b.onclick = () => { tool.size = s; tool.fatAuto = false; syncTools(); };
   $('sizes').appendChild(b);
 });
 function syncTools() {
@@ -1159,6 +1413,7 @@ function syncTools() {
   $('btnAnswer').hidden = !def.hasAnswer;
   $('btnAnswer').setAttribute('aria-pressed', String(sd().answer));
   $('btnExp').hidden = !EXPLAIN[def.id];
+  $('btnTensaku').hidden = !GRADE[def.id];
 }
 
 function renderTabs() {
@@ -1192,7 +1447,7 @@ function renderBase() {
   prep(ctxB); paper(ctxB, def.title, kid === '6' ? '#2f6fd6' : '#ef7d22'); def.base(ctxB, s.problem);
   renderTop();
 }
-function renderTop() { const def = sheetDef(), s = sd(def); prep(ctxT); if (def.top) def.top(ctxT, s.problem, s.answer); }
+function renderTop() { const def = sheetDef(), s = sd(def); prep(ctxT); if (def.top) def.top(ctxT, s.problem, s.answer); if (s.marks) s.marks.forEach(m => drawMark(ctxT, m)); }
 function drawStroke(ctx, st) {
   const p = st.pts; ctx.save();
   ctx.globalCompositeOperation = st.erase ? 'destination-out' : 'source-over';
@@ -1231,7 +1486,8 @@ function showStamp(animate) {
 function openSheet() {
   renderTabs();
   const def = sheetDef();
-  if (def.fat) tool.size = SIZES[2];
+  if (def.fat) { tool.size = SIZES[2]; tool.fatAuto = true; }
+  else if (tool.fatAuto) { tool.size = SIZES[0]; tool.fatAuto = false; }
   syncTools(); renderAll(); showStamp(false);
 }
 
@@ -1252,6 +1508,7 @@ sheet.addEventListener('pointerdown', e => {
     finishStroke();
   }
   active = e.pointerId; activeType = e.pointerType;
+  if (sd().marks && !grading) { sd().marks = null; renderTop(); }
   try { sheet.setPointerCapture(e.pointerId); } catch {}
   const [x, y] = pos(e);
   cur = { color: tool.color, size: tool.eraser ? 40 : tool.size, erase: tool.eraser, pts: [x, y] };
@@ -1325,7 +1582,7 @@ $('btnClear').onclick = () => {
     return;
   }
   clearTimeout(clearArmed); clearArmed = 0; b.classList.remove('warn'); b.querySelector('span').textContent = 'ぜんぶけす';
-  sd().strokes = []; renderInk(); saveWork();
+  sd().strokes = []; sd().marks = null; renderInk(); renderTop(); saveWork();
 };
 $('btnAnswer').onclick = () => { const s = sd(); s.answer = !s.answer; syncTools(); renderTop(); saveWork(); };
 $('btnMaru').onclick = () => {
@@ -1336,6 +1593,7 @@ $('btnMaru').onclick = () => {
 $('btnRec').onclick = () => { renderRec(true); $('rec').hidden = false; $('rec').scrollTop = 0; };
 $('recClose').onclick = () => { $('rec').hidden = true; };
 $('btnExp').onclick = openExp;
+$('btnTensaku').onclick = tensaku;
 $('expClose').onclick = () => { stopPlay(); $('exp').hidden = true; };
 $('expAll').onclick = playAll;
 
