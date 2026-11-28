@@ -172,6 +172,22 @@ button:focus-visible { outline: 3px solid var(--kid); outline-offset: 2px; }
 .day i { width: 40px; height: 40px; border-radius: 50%; border: 2px dashed #cfd9e8; box-sizing: border-box; display: grid; place-items: center; font-style: normal; font-weight: 900; color: #fff; font-size: 1rem; }
 .day.on i { background: var(--red); border: 0; }
 .day.today { color: var(--ink); font-weight: 900; }
+.exp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+.exp-card { background: var(--paper); border-radius: 18px; padding: 14px 16px; box-shadow: 0 2px 0 var(--desk-deep); display: grid; gap: 8px; align-content: start; }
+.exp-card h3 { margin: 0; font-size: 1.35rem; font-weight: 900; display: flex; align-items: baseline; gap: 10px; }
+.exp-card h3 small { font-size: .95rem; color: var(--ink-soft); font-weight: 700; }
+.exp-card h3 b { color: var(--red); }
+.exp-card canvas { width: 100%; height: auto; display: block; background: #f5f8fc; border-radius: 12px; }
+.exp-card p { margin: 0; font-size: 1.05rem; font-weight: 700; line-height: 1.7; }
+.exp-card p .c1 { color: #e0701c; } .exp-card p .c2 { color: #2f6fd6; } .exp-card p .c3 { color: var(--red); }
+.exp-lead { margin: 0; font-weight: 700; color: var(--ink-soft); }
+.exp-card h3 span { flex: 1; }
+#exp .rec-head { flex-wrap: wrap; }
+#exp .rec-head h2 { min-width: 11em; }
+.exp-play, .exp-all { font: 900 1rem var(--font-ui); color: #fff; background: var(--kid); border: 0; border-radius: 12px; min-height: 44px; padding: 6px 14px; cursor: pointer; box-shadow: 0 3px 0 rgba(36,50,74,.22); white-space: nowrap; }
+.exp-card.playing { outline: 4px solid var(--sun); }
+.exp-card.playing .exp-play { background: var(--red); }
+.exp-cap { font-size: 1.4rem; font-weight: 900; text-align: center; color: var(--ink); background: #fff8d6; border-radius: 12px; padding: 8px 10px; min-height: 1.6em; text-wrap: balance; }
 .rec .save-note { font-size: .82rem; color: var(--ink-soft); margin: 0; text-align: center; }
 
 .toast {
@@ -227,9 +243,11 @@ button:focus-visible { outline: 3px solid var(--kid); outline-offset: 2px; }
         <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>ぜんぶけす</span></button>
       <button class="tool" id="btnAnswer" aria-pressed="false">
         <svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>こたえ</button>
+      <button class="tool" id="btnExp">
+        <svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/></svg>かいせつ</button>
       <button class="tool maru" id="btnMaru">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12m-2 0a2 2 0 104 0a4 4 0 10-8 0"/></svg>はなまる</button>
-      <button class="tool next" id="btnNext">
+      <button class="tool next full" id="btnNext">
         <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>つぎ</button>
     </div>
   </div>
@@ -255,6 +273,17 @@ button:focus-visible { outline: 3px solid var(--kid); outline-offset: 2px; }
       <div class="days" id="recDays"></div>
     </section>
     <p class="save-note" id="saveNote"></p>
+  </div>
+</div>
+<div class="rec" id="exp" hidden role="dialog" aria-labelledby="expTitle">
+  <div class="rec-in">
+    <div class="rec-head">
+      <h2 id="expTitle">かいせつ</h2>
+      <button class="exp-all" id="expAll">▶ じゅんばんに みる</button>
+      <button class="tool" id="expClose" style="min-width:90px;font-size:1rem">とじる</button>
+    </div>
+    <p class="exp-lead" id="expLead"></p>
+    <div class="exp-grid" id="expGrid"></div>
   </div>
 </div>
 <div class="toast" id="toast" hidden></div>
@@ -594,6 +623,268 @@ const SHEETS = {
   ],
 };
 
+/* ---------- かいせつ (how to get each answer): picture + words, and a narrated animation ---------- */
+const OR = '#f28a2e', BL = '#2f6fd6';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const backOut = p => 1 + 2.70158 * (p - 1) ** 3 + 1.70158 * (p - 1) ** 2;
+const easeOut = p => 1 - (1 - p) ** 3;
+const appear = (t, k, n) => clamp(t * n - k, 0, 1); // item k of n pops in during t ∈ [k/n, (k+1)/n]
+function card(no, head, ans, h, draw, lines, frames) { return { no, head, ans, h, draw, lines, frames }; }
+function numUnder(ctx, x, y, n, hot) { text(ctx, String(n), x, y, hot ? 22 : 17, hot ? RED : '#7a8aa3', 'center', UI, hot ? 900 : 700); }
+function rowX(n, gap) { return 210 - (n - 1) * gap / 2; }
+function bigQ(ctx, h) { text(ctx, '？', 210, h / 2 + 4, 64, '#c3cfdf', 'center', UI, 900); }
+const nums = n => [...Array(n)].map((_, k) => k + 1).join('、');
+
+/* a row of dots: col(k), pop(k) 0..1, cross(k) 0..1, num(k) bool, ring = index being counted */
+function dotRow(ctx, n, o) {
+  const g = 38, x0 = rowX(n, g);
+  if (o.split) {
+    const xa = x0 + (o.split - 1) * g + g / 2;
+    ctx.strokeStyle = '#c3cfdf'; ctx.lineWidth = 2; ctx.setLineDash([4, 5]); ctx.beginPath(); ctx.moveTo(xa, 22); ctx.lineTo(xa, 74); ctx.stroke(); ctx.setLineDash([]);
+  }
+  for (let k = 0; k < n; k++) {
+    const x = x0 + k * g, p = o.pop ? o.pop(k) : 1; if (p <= 0) continue;
+    const cr = o.cross ? o.cross(k) : 0;
+    if (o.ring === k) { ctx.strokeStyle = RED; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, 48, 20, 0, Math.PI * 2); ctx.stroke(); }
+    dot(ctx, x, 48, 15 * backOut(p), cr > 0 ? '#d5dde9' : o.col(k));
+    if (cr > 0) {
+      const s = 11 * backOut(cr);
+      ctx.strokeStyle = RED; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x - s, 48 - s); ctx.lineTo(x + s, 48 + s); ctx.moveTo(x + s, 48 - s); ctx.lineTo(x - s, 48 + s); ctx.stroke();
+    }
+    if (o.num && o.num(k)) numUnder(ctx, x, 92, k + 1, o.ring === k);
+  }
+}
+/* counting: number k shows once the count reaches it; the dot being counted gets a ring */
+const counting = (t, n) => { const c = Math.min(n - 1, Math.floor(t * n)); return { ring: c, num: k => k <= c }; };
+
+function iconRow(ctx, n, icon, g, s, o) {
+  const x0 = rowX(n, g), y = s > 18 ? 48 : 50;
+  if (o.group) { ctx.fillStyle = '#e3ecf8'; rrect(ctx, x0 - g / 2, 22, 5 * g, 54, 12); ctx.fill(); }
+  for (let k = 0; k < n; k++) {
+    const x = x0 + k * g, p = o.pop ? o.pop(k) : 1; if (p <= 0) continue;
+    if (o.ring === k) { ctx.strokeStyle = RED; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, s * 1.45, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.save(); ctx.translate(x, y); ctx.scale(backOut(p), backOut(p)); ICONS[icon](ctx, 0, 0, s, 'fill'); ctx.restore();
+    if (o.num && o.num(k)) numUnder(ctx, x, s > 18 ? 98 : 96, k + 1, o.ring === k);
+  }
+}
+
+/* clock: hourHot / minHot highlight numbers, sweep 0..1 brings the hands in from 12, pulse thickens a hand */
+function clockPic(ctx, t, o = {}) {
+  const cx = 210, cy = 85, r = 72, next = t.h % 12 + 1, half = t.m === 30;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.stroke();
+  for (let n = 1; n <= 12; n++) {
+    const a = n / 12 * Math.PI * 2, hot = o.hourHot && (n === t.h || (half && n === next)), minHot = o.minHot && n === (half ? 6 : 12);
+    const x = cx + Math.sin(a) * (r - 18), y = cy - Math.cos(a) * (r - 18);
+    if (hot) dot(ctx, x, y, 13, '#ffe1e1');
+    if (minHot) { ctx.strokeStyle = BL; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.stroke(); }
+    text(ctx, String(n), x, y + 1, 17, hot ? RED : INK, 'center', UI, 900);
+  }
+  const sw = o.sweep == null ? 1 : easeOut(o.sweep);
+  const hand = (ang, len, w, c) => { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(ang) * len, cy - Math.cos(ang) * len); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.stroke(); };
+  const hAng = ((t.h % 12) + t.m / 60) / 12 * Math.PI * 2 * sw, mAng = (t.m / 60 + (half ? 0 : 1)) * Math.PI * 2 * sw;
+  hand(hAng, r * .38, 8 + (o.pulseH || 0) * 4, RED);
+  hand(mAng, r * .55, 5 + (o.pulseM || 0) * 3, BL);
+  dot(ctx, cx, cy, 6, INK);
+}
+const pulse = tt => (1 - Math.cos(tt * Math.PI * 6)) / 2;
+
+const EXPLAIN = {
+  tasu(p) {
+    return p.list.map((q, i) => {
+      const n = q.ans, col = k => k < q.a ? OR : BL, fin = ctx => dotRow(ctx, n, { col, split: q.a, num: () => true });
+      return card(i + 1, `${q.a} ＋ ${q.b} ＝ `, q.ans, 120, fin,
+        [[`${q.a}こ`, 'c1'], [' と '], [`${q.b}こ`, 'c2'], [' を あわせると、ぜんぶで '], [`${q.ans}こ`, 'c3'], [' だね。']],
+        [
+          { say: `${q.a} たす ${q.b} は、いくつかな？`, cap: `${q.a} ＋ ${q.b} は いくつかな？`, draw: ctx => bigQ(ctx, 120) },
+          { say: `オレンジが ${q.a}個。`, cap: `オレンジが ${q.a}こ`, draw: (ctx, t) => dotRow(ctx, n, { col, pop: k => k < q.a ? appear(t, k, q.a) : 0 }) },
+          { say: `あおが ${q.b}個。`, cap: `あおが ${q.b}こ`, draw: (ctx, t) => dotRow(ctx, n, { col, split: q.a, pop: k => k < q.a ? 1 : appear(t, k - q.a, q.b) }) },
+          { say: 'あわせて、かぞえるよ。', cap: 'あわせて かぞえるよ', draw: ctx => dotRow(ctx, n, { col, split: q.a }) },
+          { say: nums(n), cap: nums(n), slow: true, draw: (ctx, t) => dotRow(ctx, n, { col, split: q.a, ...counting(t, n) }) },
+          { say: `ぜんぶで ${n}個。こたえは ${n}。`, cap: `こたえは ${n}`, draw: fin },
+        ]);
+    });
+  },
+  hiku(p) {
+    return p.list.map((q, i) => {
+      const n = q.a, col = () => OR, cross = k => k >= q.ans ? 1 : 0;
+      const fin = ctx => dotRow(ctx, n, { col, cross, num: k => k < q.ans });
+      return card(i + 1, `${q.a} － ${q.b} ＝ `, q.ans, 120, fin,
+        [[`${q.a}こ`, 'c1'], [' から '], [`${q.b}こ`, 'c3'], [' とると（×の ぶん）、のこりは '], [`${q.ans}こ`, 'c1'], [' だね。']],
+        [
+          { say: `${q.a} ひく ${q.b} は、いくつかな？`, cap: `${q.a} － ${q.b} は いくつかな？`, draw: ctx => bigQ(ctx, 120) },
+          { say: `${q.a}個 あるよ。`, cap: `${q.a}こ あるよ`, draw: (ctx, t) => dotRow(ctx, n, { col, pop: k => appear(t, k, n) }) },
+          { say: `ここから ${q.b}個 とるよ。`, cap: `${q.b}こ とるよ`, draw: (ctx, t) => dotRow(ctx, n, { col, cross: k => k >= q.ans ? appear(t, k - q.ans, q.b) : 0 }) },
+          { say: 'のこりを、かぞえるよ。', cap: 'のこりを かぞえるよ', draw: ctx => dotRow(ctx, n, { col, cross }) },
+          { say: nums(q.ans), cap: nums(q.ans), slow: true, draw: (ctx, t) => dotRow(ctx, n, { col, cross, ...counting(t, q.ans) }) },
+          { say: `のこりは ${q.ans}個。こたえは ${q.ans}。`, cap: `こたえは ${q.ans}`, draw: fin },
+        ]);
+    });
+  },
+  kazu6(p) {
+    return p.rows.map((row, i) => {
+      const n = row.n, I = (ctx, o) => iconRow(ctx, n, row.icon, 38, 14, o), fin = ctx => I(ctx, { group: n > 5, num: () => true });
+      const frames = [
+        { say: 'いくつ あるかな？', cap: 'いくつ あるかな？', draw: (ctx, t) => I(ctx, { pop: k => appear(t, k, n) }) },
+        { say: 'ゆびで さして、かぞえるよ。', cap: 'ゆびで さして かぞえるよ', draw: ctx => I(ctx, {}) },
+        { say: nums(n), cap: nums(n), slow: true, draw: (ctx, t) => I(ctx, counting(t, n)) },
+      ];
+      if (n > 5) frames.push({ say: `5個の まとまりと、あと ${n - 5}個で、${n}個。`, cap: `5こ と ${n - 5}こ で ${n}こ`, draw: ctx => I(ctx, { group: true, num: () => true }) });
+      frames.push({ say: `こたえは ${n}個。`, cap: `こたえは ${n}こ`, draw: fin });
+      return card(i + 1, '', `${n}こ`, 120, fin, n > 5
+        ? [['ひとつずつ ゆびで さして かぞえよう。'], ['5こ', 'c2'], [' の まとまりと あと '], [`${n - 5}こ`, 'c1'], [' で、'], [`${n}こ`, 'c3'], [' だね。']]
+        : [['ひとつずつ ゆびで さして 「1、2…」と かぞえると '], [`${n}こ`, 'c3'], [' だね。']], frames);
+    });
+  },
+  kazu3(p) {
+    return p.rows.map((row, i) => {
+      const n = row.n, I = (ctx, o) => iconRow(ctx, n, row.icon, 64, 22, o), fin = ctx => I(ctx, { num: () => true });
+      return card(i + 1, '', `${n}`, 120, fin,
+        [[nums(n) + '。'], ['ぜんぶで '], [`${n}こ`, 'c3'], [' だから、'], [`${n}`, 'c3'], [' に ○ だね。']],
+        [
+          { say: 'いくつ あるかな？', cap: 'いくつ あるかな？', draw: (ctx, t) => I(ctx, { pop: k => appear(t, k, n) }) },
+          { say: 'いっしょに、かぞえよう。', cap: 'いっしょに かぞえよう', draw: ctx => I(ctx, {}) },
+          { say: nums(n), cap: nums(n), slow: true, draw: (ctx, t) => I(ctx, counting(t, n)) },
+          { say: `ぜんぶで ${n}個。だから、${n}に まるを つけよう。`, cap: `${n} に ○ を つけよう`, draw: fin },
+        ]);
+    });
+  },
+  tokei(p) {
+    return p.list.map((t, i) => {
+      const next = t.h % 12 + 1, half = t.m === 30, ansSay = half ? `${t.h}時30分` : `${t.h}時`;
+      const fin = ctx => clockPic(ctx, t, { hourHot: true, minHot: true });
+      return card(i + 1, '', half ? `${t.h}じ 30ぷん` : `${t.h}じ`, 170, fin, half
+        ? [['みじかい はり', 'c3'], [` は ${t.h} と ${next} の あいだ。まだ ${next} に なって いないから `], [`${t.h}じ`, 'c3'], ['。'], ['ながい はり', 'c2'], [' は 6 を さして いるから '], ['30ぷん', 'c2'], ['。']]
+        : [['みじかい はり', 'c3'], [` が ${t.h} を さして いるから `], [`${t.h}じ`, 'c3'], ['。'], ['ながい はり', 'c2'], [' が 12 の ときは 「ちょうど」（0ふん）だよ。']],
+        [
+          { say: 'とけいを よもう。あかい みじかい はりと、あおい ながい はりが あるよ。', cap: 'あかい みじかい はりと あおい ながい はり', draw: (ctx, tt) => clockPic(ctx, t, { sweep: tt }) },
+          half
+            ? { say: `みじかい はりは、${t.h}と${next}の あいだ。まだ ${next}に なっていないから、${t.h}時。`, cap: `みじかい はりは ${t.h}と${next}の あいだ → ${t.h}じ`, draw: (ctx, tt) => clockPic(ctx, t, { hourHot: true, pulseH: pulse(tt) }) }
+            : { say: `みじかい はりは、${t.h}を さしているから、${t.h}時。`, cap: `みじかい はりは ${t.h} → ${t.h}じ`, draw: (ctx, tt) => clockPic(ctx, t, { hourHot: true, pulseH: pulse(tt) }) },
+          half
+            ? { say: 'ながい はりは、6を さしているから、30分。', cap: 'ながい はりは 6 → 30ぷん', draw: (ctx, tt) => clockPic(ctx, t, { hourHot: true, minHot: true, pulseM: pulse(tt) }) }
+            : { say: 'ながい はりが 12の ときは、ちょうど。', cap: 'ながい はりが 12 → ちょうど', draw: (ctx, tt) => clockPic(ctx, t, { hourHot: true, minHot: true, pulseM: pulse(tt) }) },
+          { say: `こたえは、${ansSay}。`, cap: `こたえは ${half ? `${t.h}じ 30ぷん` : `${t.h}じ`}`, draw: fin },
+        ]);
+    });
+  },
+};
+
+/* ---------- voice: Android app → its TextToSpeech bridge; browsers / iPad → speechSynthesis; else captions only ---------- */
+const TTS = (() => {
+  const bridge = window.KPTTS, ss = window.speechSynthesis;
+  let jaVoice = null;
+  const pickVoice = () => { try { const vs = ss.getVoices(); jaVoice = vs.find(v => /^ja/i.test(v.lang)) || null; } catch {} };
+  if (ss) { pickVoice(); try { ss.addEventListener('voiceschanged', pickVoice); } catch {} }
+  const cbs = {}; let seq = 0;
+  window.KPTTSDone = id => { const f = cbs[id]; delete cbs[id]; if (f) f(); };
+  return {
+    speak(textToSay) {
+      return new Promise(res => {
+        let done = false; const fin = () => { if (!done) { done = true; res(); } };
+        const est = 600 + textToSay.length * 170;
+        setTimeout(fin, est * 2.5 + 1500); // never hang if the engine forgets to say it's done
+        if (bridge) { const id = 'u' + (++seq); cbs[id] = fin; try { bridge.speak(textToSay, id); } catch { setTimeout(fin, est); } return; }
+        if (ss) {
+          try {
+            const u = new SpeechSynthesisUtterance(textToSay); u.lang = 'ja-JP'; if (jaVoice) u.voice = jaVoice;
+            u.rate = 0.9; u.pitch = 1.1; u.onend = fin; u.onerror = fin; ss.speak(u);
+          } catch { setTimeout(fin, est); }
+          return;
+        }
+        setTimeout(fin, est);
+      });
+    },
+    stop() {
+      if (bridge) try { bridge.stop(); } catch {}
+      if (ss) try { ss.cancel(); } catch {}
+      for (const k in cbs) { const f = cbs[k]; delete cbs[k]; f(); }
+    },
+  };
+})();
+
+/* ---------- player ---------- */
+const DPR = () => Math.min(window.devicePixelRatio || 1, 2.5);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let playTok = 0, playing = null;
+function paint(cv, h, f, t) { const x = cv.getContext('2d'), d = DPR(); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, 420, h); f(x, t); }
+function animate(cv, h, f, ms, tok) {
+  return new Promise(res => {
+    const t0 = performance.now();
+    const step = now => {
+      if (tok !== playTok) return res();
+      const t = clamp((now - t0) / ms, 0, 1); paint(cv, h, f, t);
+      if (t < 1) requestAnimationFrame(step); else res();
+    };
+    requestAnimationFrame(step);
+  });
+}
+function setPlayingUI(box, on) {
+  if (!box) return;
+  box.classList.toggle('playing', on);
+  const b = box.querySelector('.exp-play'); b.textContent = on ? '■ とめる' : '▶ みる';
+  box.querySelector('.exp-cap').hidden = !on;
+}
+function stopPlay() {
+  playTok++; TTS.stop();
+  if (playing) { const { box, c } = playing; paint(box.querySelector('canvas'), c.h, c.draw, 1); setPlayingUI(box, false); playing = null; }
+  $('expAll').textContent = '▶ じゅんばんに みる';
+}
+async function playCard(c, box, tok) {
+  playing = { box, c }; setPlayingUI(box, true);
+  try { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch {}
+  const cv = box.querySelector('canvas'), cap = box.querySelector('.exp-cap');
+  for (const f of c.frames) {
+    if (tok !== playTok) return false;
+    cap.textContent = f.cap;
+    const ms = Math.max(1100, 300 + f.say.length * (f.slow ? 230 : 150));
+    const spoken = TTS.speak(f.say); // first call stays inside the tap, so iPad lets it talk
+    await Promise.all([animate(cv, c.h, f.draw, ms, tok), spoken]);
+    if (tok !== playTok) return false;
+    await sleep(350);
+  }
+  paint(cv, c.h, c.draw, 1); setPlayingUI(box, false); playing = null;
+  return true;
+}
+let expCards = [];
+function playOne(i) {
+  const was = playing && playing.box === expCards[i].box;
+  stopPlay(); if (was) return;
+  playCard(expCards[i].c, expCards[i].box, playTok);
+}
+async function playAll() {
+  if (playing) { stopPlay(); return; }
+  stopPlay(); const tok = playTok; $('expAll').textContent = '■ とめる';
+  for (const { c, box } of expCards) { if (!(await playCard(c, box, tok))) return; await sleep(500); }
+  if (tok === playTok) $('expAll').textContent = '▶ じゅんばんに みる';
+}
+window.KPStopExp = stopPlay;
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopPlay(); });
+
+function cardEl(c, i) {
+  const box = el('div', 'exp-card');
+  const h = el('h3'); h.append(el('small', null, `(${c.no})`));
+  const hs = el('span', null, c.head); hs.append(el('b', null, c.ans)); h.append(hs);
+  const pb = el('button', 'exp-play', '▶ みる'); pb.onclick = () => playOne(i); h.append(pb);
+  box.append(h);
+  const cv = document.createElement('canvas'), d = DPR();
+  cv.width = Math.round(420 * d); cv.height = Math.round(c.h * d); box.append(cv);
+  paint(cv, c.h, c.draw, 1);
+  const cap = el('div', 'exp-cap'); cap.hidden = true; box.append(cap);
+  const para = el('p'); c.lines.forEach(([t, cls]) => para.append(cls ? el('span', cls, t) : document.createTextNode(t))); box.append(para);
+  return box;
+}
+function openExp() {
+  stopPlay();
+  const def = sheetDef(), f = EXPLAIN[def.id]; if (!f) return;
+  $('expTitle').textContent = `「${def.name}」の かいせつ`;
+  $('expLead').textContent = (def.id === 'tokei' ? 'あかい はりが 「なんじ」、あおい はりが 「なんぷん」を おしえて くれるよ。' : 'えを みながら いっしょに かぞえて みよう。') + ' ▶を おすと おはなしが きけるよ。';
+  const g = $('expGrid'); g.textContent = '';
+  expCards = f(sd(def).problem).map((c, i) => ({ c, box: cardEl(c, i) }));
+  expCards.forEach(({ box }) => g.append(box));
+  $('exp').hidden = false; $('exp').scrollTop = 0;
+}
+
 /* ---------- state ---------- */
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 let kid = store.get('kid') === '3' ? '3' : '6';
@@ -788,6 +1079,7 @@ function syncTools() {
   const def = sheetDef();
   $('btnAnswer').hidden = !def.hasAnswer;
   $('btnAnswer').setAttribute('aria-pressed', String(sd().answer));
+  $('btnExp').hidden = !EXPLAIN[def.id];
 }
 
 function renderTabs() {
@@ -964,6 +1256,9 @@ $('btnMaru').onclick = () => {
 };
 $('btnRec').onclick = () => { renderRec(true); $('rec').hidden = false; $('rec').scrollTop = 0; };
 $('recClose').onclick = () => { $('rec').hidden = true; };
+$('btnExp').onclick = openExp;
+$('expClose').onclick = () => { stopPlay(); $('exp').hidden = true; };
+$('expAll').onclick = playAll;
 
 /* fullscreen */
 const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
