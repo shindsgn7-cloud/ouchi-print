@@ -4,7 +4,7 @@ html { box-sizing: border-box; color-scheme: light; }
 body { margin: 0; font: 14px system-ui, sans-serif; }
 img { max-width: 100%; }
 [hidden] { display: none !important; }
-</style><script>window.KP_APP = "ipad";</script></head><body>
+</style><script>window.KP_APP = "ipad"; window.KP_VERSION = "1.5.1";</script></head><body>
 <title>おうちプリント</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
@@ -1385,7 +1385,7 @@ function renderRec(newOne) {
     cell.append(el('span', null, `${d.getMonth() + 1}/${d.getDate()}`), el('i', null, n ? String(n) : ''), el('span', null, i === 0 ? 'きょう' : wk[d.getDay()]));
     days.append(cell);
   }
-  $('saveNote').textContent = recDb ? 'きろくは アカウントに ほぞんされています' : (window.KP_APP ? 'きろくは この タブレットの なかに ほぞんされています' : 'きろくは この たんまつの ブラウザに ほぞんされています');
+  $('saveNote').textContent = recDb ? 'きろくは アカウントに ほぞんされています' : (window.KP_APP ? 'きろくは この タブレットの なかに ほぞんされています' : 'きろくは この たんまつの ブラウザに ほぞんされています') + (window.KP_VERSION ? `（ばーじょん ${window.KP_VERSION}）` : '');
 }
 let toastT = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2600); }
@@ -1576,6 +1576,7 @@ function saveWork() {
     try { localStorage.setItem('work', JSON.stringify(data)); } catch {}
   }, 300);
 }
+window.KPSaveNow = () => { clearTimeout(saveT); try { localStorage.setItem('work', JSON.stringify(data)); } catch {} };
 try {
   const w = JSON.parse(store.get('work') || 'null');
   if (w && typeof w === 'object') for (const k in w) if (w[k] && w[k].problem && Array.isArray(w[k].strokes)) data[k] = w[k];
@@ -1661,4 +1662,23 @@ try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {})
 })();
 </script>
 
-<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});</script></body></html>
+<script>
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  var hadSW = !!navigator.serviceWorker.controller, touched = false, pending = false, t0 = Date.now();
+  addEventListener('pointerdown', function () { touched = true; }, true);
+  function reload() { try { if (window.KPSaveNow) window.KPSaveNow(); } catch (e) {} location.reload(); }
+  navigator.serviceWorker.register('sw.js').then(function (reg) {
+    function check() { reg.update().catch(function () {}); }
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
+    setInterval(check, 30 * 60 * 1000);
+  }).catch(function () {});
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (!hadSW) { hadSW = true; return; }   // first install: this page is already current
+    if (pending) return; pending = true;
+    if (!touched && Date.now() - t0 < 60000) reload();
+  });
+  document.addEventListener('visibilitychange', function () { if (pending) reload(); });
+})();
+</script></body></html>
